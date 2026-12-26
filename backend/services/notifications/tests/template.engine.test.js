@@ -62,6 +62,32 @@ test('mapDomainEventToNotifications maps breakdown & RTO outcomes accurately', (
   assert.equal(fail.jobs[0].templateCode, 'RTO_FAIL_RETEST_PROMPT');
 });
 
+test('mapDomainEventToNotifications schedules LL expiry reminders 2 days before and on expiry date', () => {
+  const { reminders } = mapDomainEventToNotifications({
+    eventType: 'fleet.rto.stage_updated',
+    payload: {
+      applicationId: 'APP-1',
+      learnerId: 'LRN-1002',
+      learnerName: 'Ananya',
+      learnerPhone: '+919822099002',
+      stage: 'WAITING_30_DAYS',
+      llExpiryDate: '2027-07-10',
+    },
+  });
+  assert.equal(reminders.length, 2);
+  assert.equal(reminders[0].reminderType, 'RTO_LL_EXPIRY_2_DAYS');
+  assert.equal(reminders[0].sendAt, '2027-07-08T03:30:00.000Z');
+  assert.equal(reminders[1].reminderType, 'RTO_LL_EXPIRY_TODAY');
+  assert.equal(reminders[1].sendAt, '2027-07-10T03:30:00.000Z');
+
+  // Skips reminders when learner already passed or got DL
+  const passed = mapDomainEventToNotifications({
+    eventType: 'fleet.rto.stage_updated',
+    payload: { learnerId: 'LRN-1002', stage: 'TEST_PASSED', llExpiryDate: '2027-07-10' },
+  });
+  assert.equal(passed.reminders.length, 0);
+});
+
 test('computeBackoffSeconds scales exponentially and caps at 3600s', () => {
   assert.equal(computeBackoffSeconds(1), 60);
   assert.equal(computeBackoffSeconds(3), 240);

@@ -74,7 +74,13 @@ export async function recordEvaluation(input, evaluatedBy) {
         email: evaluation.candidate_email,
         vehicleSpecialization: evaluation.vehicle_specialization,
       });
-      provisioning = { status: 'PROVISIONED', userId: authRes.userId };
+      provisioning = {
+        status: 'PROVISIONED',
+        userId: authRes.userId,
+        loginId: authRes.loginId,
+        email: authRes.email,
+        temporaryPassword: authRes.temporaryPassword,
+      };
     } else {
       provisioning = {
         status: published ? 'EVENT_PUBLISHED' : 'QUEUED_OUTBOX',

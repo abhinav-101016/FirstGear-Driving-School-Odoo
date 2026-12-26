@@ -94,6 +94,7 @@ export const ACTIVE_SLOT_STATUSES = Object.freeze([
 export const ROLES = Object.freeze({
   ADMIN: 'ADMIN',
   OFFICE_STAFF: 'OFFICE_STAFF',
+  FLEET_STAFF: 'FLEET_STAFF',
   FIELD_STAFF: 'FIELD_STAFF',
   INSTRUCTOR: 'INSTRUCTOR',
   PARENT: 'PARENT',

@@ -70,7 +70,7 @@ router.patch(
 
 router.patch(
   '/slots/:id/reassign',
-  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF),
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
   validate(v.slotIdParamSchema, 'params'),
   validate(v.reassignSlotBodySchema),
   ctrl.reassignSlot
@@ -81,6 +81,7 @@ router.get(
   '/slots',
   authorizeRoles(
     ROLES.ADMIN,
+    ROLES.FLEET_STAFF,
     ROLES.OFFICE_STAFF,
     ROLES.INSTRUCTOR,
     ROLES.PARENT,
@@ -148,13 +149,13 @@ router.post(
 
 router.get(
   '/vehicles',
-  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.INSTRUCTOR),
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF, ROLES.INSTRUCTOR),
   ctrl.listVehicles
 );
 
 router.patch(
   '/vehicles/:vehicleId/status',
-  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF),
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
   validate(z.object({ status: z.enum(['AVAILABLE', 'MAINTENANCE', 'BREAKDOWN', 'RETIRED']) })),
   ctrl.setVehicleStatus
 );
@@ -162,7 +163,7 @@ router.patch(
 // Single-day exception event endpoints (Fleet breakdown / Instructor leave)
 router.post(
   '/events/vehicle-breakdown',
-  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.INSTRUCTOR),
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF, ROLES.INSTRUCTOR),
   validate(v.vehicleBreakdownEventSchema),
   ctrl.triggerVehicleBreakdown
 );
@@ -177,7 +178,7 @@ router.post(
 // Traffic fine timestamp lookup & outbox inspection
 router.get(
   '/fines/trace',
-  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF),
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
   validate(v.fineTraceQuerySchema, 'query'),
   ctrl.traceFine
 );

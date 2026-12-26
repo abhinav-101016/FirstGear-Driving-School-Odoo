@@ -112,7 +112,7 @@
   height: 48px;
   border-radius: 10px;
   background-color: var(--color-brand);
-  color: var(--color-ink);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -121,7 +121,7 @@
 
 .fg-quick-tile.is-urgent .fg-quick-icon {
   background-color: var(--color-ink);
-  color: var(--color-brand);
+  color: var(--color-brand-warm);
 }
 
 .fg-quick-text {
@@ -208,7 +208,7 @@
   height: 34px;
   border-radius: 9px;
   background-color: var(--color-brand);
-  color: var(--color-ink);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -220,7 +220,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--color-brand);
+  color: var(--color-brand-warm);
 }
 
 .fg-graphic-title {
@@ -454,7 +454,7 @@
   height: 24px;
   border-radius: 50%;
   background-color: var(--color-brand);
-  color: var(--color-ink);
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -575,7 +575,7 @@
 
 .fg-phone-pill-yellow {
   background-color: var(--color-brand);
-  color: var(--color-ink);
+  color: #ffffff;
   font-weight: 800;
   font-size: 0.68rem;
   padding: 3px 9px;
@@ -650,7 +650,7 @@
 
 .fg-skill-tag.is-focus {
   background-color: var(--color-brand);
-  color: var(--color-ink);
+  color: #ffffff;
 }
 
 .fg-phone-rto-box {

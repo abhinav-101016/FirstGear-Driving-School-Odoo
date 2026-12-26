@@ -114,7 +114,17 @@ router.post(
         req.body.notes || null,
       ]
     );
-    res.status(201).json({ success: true, data: enrichRtoApplication(rows[0]) });
+    const app = rows[0];
+    if (llDates.llExpiryDate) {
+      await eventBus.publish(DOMAIN_EVENTS.RTO_STAGE_UPDATED, {
+        applicationId: app.id,
+        learnerId: app.learner_id,
+        learnerName: app.learner_name,
+        stage: app.stage,
+        llExpiryDate: llDates.llExpiryDate,
+      });
+    }
+    res.status(201).json({ success: true, data: enrichRtoApplication(app) });
   })
 );
 
@@ -248,7 +258,9 @@ router.patch(
       const payload = {
         applicationId: updated.id,
         learnerId: updated.learner_id,
+        learnerName: updated.learner_name,
         stage: updated.stage,
+        llExpiryDate: req.body.llIssuedDate ? updated.ll_expiry_date : null,
         testDate: updated.test_date,
         testResult: updated.test_result,
         testDayVehicleId: updated.test_day_vehicle_id,

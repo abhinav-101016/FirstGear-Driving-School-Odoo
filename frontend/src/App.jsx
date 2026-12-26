@@ -1,16 +1,28 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Header from './components/Header.jsx';
 import HeroSplit from './components/HeroSplit.jsx';
-import QuickActions from './components/QuickActions.jsx';
 import ServiceCards from './components/ServiceCards.jsx';
 import TrustBand from './components/TrustBand.jsx';
-import AppSpotlight from './components/AppSpotlight.jsx';
-import KpiStrip from './components/KpiStrip.jsx';
 import Footer from './components/Footer.jsx';
-import FloatingActions from './components/FloatingActions.jsx';
+import {
+  FaqSection,
+  FeatureShowcase,
+  JourneySection,
+  StatsBand,
+} from './components/LandingSections.jsx';
 import PortalModals from './components/PortalModals.jsx';
+import AdminDashboard from './components/AdminDashboard.jsx';
+import FleetDashboard from './components/FleetDashboard.jsx';
+import OfficeStaffDashboard from './components/OfficeStaffDashboard.jsx';
+import InstructorDashboard from './components/InstructorDashboard.jsx';
 import RoleWorkspace from './components/RoleWorkspace.jsx';
-import { checkGatewayHealth } from './lib/api.js';
+import {
+  checkGatewayHealth,
+  clearStoredSession,
+  fetchCurrentUser,
+  getStoredSession,
+  logoutUser,
+} from './lib/api.js';
 import { getRoleConfig, isModalAllowedForRole } from './lib/roleConfig.js';
 
 function resolveModalFromMessage(message) {
@@ -62,6 +74,30 @@ export default function App() {
     checkGatewayHealth().then((res) => {
       if (mounted) setGatewayOnline(res.online);
     });
+    const session = getStoredSession();
+    if (session?.accessToken) {
+      fetchCurrentUser()
+        .then((user) => {
+          if (!mounted || !user) return;
+          const cfg = getRoleConfig(user.role);
+          if (!cfg) return;
+          setAuthUser({
+            id: user.id || user.userId,
+            name: user.fullName || user.name || user.email,
+            email: user.email,
+            phone: user.phone || '',
+            loginId: user.loginId || '',
+            role: user.role,
+            linkedLearnerId: user.linkedLearnerId || (user.linkedLearnerIds && user.linkedLearnerIds[0]) || null,
+            mustChangePassword: Boolean(user.mustChangePassword),
+            profileComplete: user.profileComplete !== false,
+          });
+          setActiveTab(user.role === 'INSTRUCTOR' && user.mustChangePassword ? 'profile' : cfg.workspaceTabs[0].id);
+        })
+        .catch(() => {
+          clearStoredSession();
+        });
+    }
     return () => {
       mounted = false;
     };
@@ -98,14 +134,19 @@ export default function App() {
 
   const handleLogin = (userObj) => {
     const cfg = getRoleConfig(userObj.role);
+    if (!cfg) {
+      setToast(`Unsupported role: ${userObj.role}`);
+      return;
+    }
     setAuthUser(userObj);
-    setActiveTab(cfg.workspaceTabs[0].id);
+    setActiveTab(userObj.role === 'INSTRUCTOR' && userObj.mustChangePassword ? 'profile' : cfg.workspaceTabs[0].id);
     setShowLandingView(false);
     setActiveModal(null);
     setToast(`Signed in as ${userObj.name} (${cfg.label}).`);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await logoutUser();
     setAuthUser(null);
     setShowLandingView(false);
     setActiveTab(null);
@@ -135,55 +176,95 @@ export default function App() {
 
   return (
     <>
-      <Header
-        segment={segment}
-        authUser={authUser}
-        showLandingView={showLandingView}
-        onToggleSegment={handleToggleSegment}
-        onSelectNavTab={handleSelectNavTab}
-        onOpenModal={handleOpenModal}
-        onToggleHomeView={() => setShowLandingView((prev) => !prev)}
-        onLogout={handleLogout}
-        onAction={handleAction}
-      />
-
-      <main>
-        {isPublicView ? (
-          <>
-            <HeroSplit segment={segment} onAction={handleAction} />
-            <QuickActions segment={segment} onAction={handleAction} />
-            <ServiceCards segment={segment} onAction={handleAction} />
-            <TrustBand onAction={handleAction} />
-            <AppSpotlight onAction={handleAction} />
-            <KpiStrip onAction={handleAction} />
-          </>
-        ) : (
-          <RoleWorkspace
+      {isPublicView ? (
+        <>
+          <Header
             authUser={authUser}
-            activeTab={activeTab}
-            gatewayOnline={gatewayOnline}
-            onSelectTab={setActiveTab}
             onOpenModal={handleOpenModal}
-            onProfileComplete={() =>
-              setAuthUser((prev) => (prev ? { ...prev, profileComplete: true } : prev))
-            }
-            onNotify={setToast}
+            onToggleHomeView={() => setShowLandingView((prev) => !prev)}
+            onLogout={handleLogout}
           />
-        )}
-      </main>
-
-      <Footer authUser={authUser} onAction={handleAction} />
-      <FloatingActions
-        authUser={authUser}
-        onOpenModal={handleOpenModal}
-        onAction={handleAction}
-      />
+          <main id="top">
+            <HeroSplit
+              segment={segment}
+              onAction={handleAction}
+            />
+            <StatsBand />
+            <div id="courses">
+              <ServiceCards segment={segment} onAction={handleAction} />
+            </div>
+            <JourneySection />
+            <FeatureShowcase />
+            <TrustBand />
+            <FaqSection />
+          </main>
+          <Footer />
+        </>
+      ) : authUser.role === 'ADMIN' ? (
+        <AdminDashboard
+          key={authUser.id}
+          authUser={authUser}
+          activeTab={activeTab}
+          gatewayOnline={gatewayOnline}
+          onSelectTab={setActiveTab}
+          onGoHome={() => setShowLandingView(true)}
+          onLogout={handleLogout}
+          onNotify={setToast}
+        />
+      ) : authUser.role === 'FLEET_STAFF' ? (
+        <FleetDashboard
+          key={authUser.id}
+          authUser={authUser}
+          activeTab={activeTab}
+          gatewayOnline={gatewayOnline}
+          onSelectTab={setActiveTab}
+          onGoHome={() => setShowLandingView(true)}
+          onLogout={handleLogout}
+          onNotify={setToast}
+        />
+      ) : authUser.role === 'OFFICE_STAFF' || authUser.role === 'FIELD_STAFF' ? (
+        <OfficeStaffDashboard
+          key={authUser.id}
+          authUser={authUser}
+          activeTab={activeTab}
+          gatewayOnline={gatewayOnline}
+          onSelectTab={setActiveTab}
+          onGoHome={() => setShowLandingView(true)}
+          onLogout={handleLogout}
+          onNotify={setToast}
+        />
+      ) : authUser.role === 'INSTRUCTOR' ? (
+        <InstructorDashboard
+          key={authUser.id}
+          authUser={authUser}
+          activeTab={activeTab}
+          gatewayOnline={gatewayOnline}
+          onSelectTab={setActiveTab}
+          onUpdateUser={(patch) => setAuthUser((prev) => (prev ? { ...prev, ...patch } : prev))}
+          onGoHome={() => setShowLandingView(true)}
+          onLogout={handleLogout}
+          onNotify={setToast}
+        />
+      ) : (
+        <RoleWorkspace
+          key={authUser.id}
+          authUser={authUser}
+          activeTab={activeTab}
+          gatewayOnline={gatewayOnline}
+          onSelectTab={setActiveTab}
+          onOpenModal={handleOpenModal}
+          onGoHome={() => setShowLandingView(true)}
+          onLogout={handleLogout}
+          onNotify={setToast}
+        />
+      )}
 
       <PortalModals
         activeModal={activeModal}
         authUser={authUser}
         gatewayOnline={gatewayOnline}
         onLogin={handleLogin}
+        onSwitchModal={handleOpenModal}
         onClose={() => setActiveModal(null)}
         onNotify={setToast}
       />

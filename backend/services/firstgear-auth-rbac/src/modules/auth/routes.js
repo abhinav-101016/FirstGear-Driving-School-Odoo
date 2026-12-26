@@ -1,7 +1,8 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const { ROLES } = require('./constants');
-const { ForbiddenError } = require('../../utils/errors');
+const { ForbiddenError, UnauthorizedError } = require('../../utils/errors');
 
 function registerAuthRoutes(router, { authService, gateway }) {
   const { authenticate, authorize, authRateLimit } = gateway;
@@ -122,6 +123,47 @@ function registerAuthRoutes(router, { authService, gateway }) {
       res.json(200, { user });
     }
   );
+
+  // Internal service-to-service instructor provisioning (called by onboarding on INSTRUCTOR_PASSED)
+  router.post('/api/internal/instructors/provision', async (req, res) => {
+    const expectedKey = process.env.INTERNAL_SERVICE_KEY || 'dev-internal-service-key';
+    const providedKey = String(req.headers['x-internal-service-key'] || '');
+    const a = Buffer.from(providedKey);
+    const b = Buffer.from(expectedKey);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      throw new UnauthorizedError('Invalid internal service key', 'INVALID_INTERNAL_KEY');
+    }
+
+    const body = req.body || {};
+    const eventId = body.eventId || (body.evaluationId ? `eval-${body.evaluationId}` : `prov-${crypto.randomUUID()}`);
+    const result = await authService.handleInstructorPassed({
+      eventId,
+      payload: {
+        evaluationId: body.evaluationId || null,
+        fullName: body.fullName,
+        email: body.email,
+        phone: body.phone,
+        vehicleSpecialization: body.vehicleSpecialization || null,
+        evaluatedBy: body.evaluatedBy || null,
+      },
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    if (result.skipped) {
+      return res.json(200, { success: true, skipped: true, reason: result.reason });
+    }
+    return res.json(201, {
+      success: true,
+      userId: result.user.id,
+      loginId: result.user.loginId,
+      email: result.user.email,
+      phone: result.user.phone,
+      temporaryPassword: result.temporaryPassword,
+      mustChangePassword: true,
+      profileComplete: false,
+      user: result.user,
+    });
+  });
 
   // Parent-to-child linking
   router.post(

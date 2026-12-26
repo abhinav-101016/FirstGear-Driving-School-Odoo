@@ -2,6 +2,18 @@
 
 const { createApp } = require('./app');
 const { EventBus, RedisEventBusAdapter, QUEUE_NAMES } = require('./events/eventBus');
+const { PgAuthRepository } = require('./modules/auth/repository');
+
+function createRepository() {
+  if (process.env.USE_POSTGRES === 'true' && process.env.DATABASE_URL) {
+    const { Pool } = require('pg');
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    console.log('[auth] Connected PgAuthRepository to PostgreSQL (schema: auth)');
+    return new PgAuthRepository(pool);
+  }
+  console.log('[auth] Running with InMemoryAuthRepository (set USE_POSTGRES=true for PostgreSQL)');
+  return null;
+}
 
 function createEventBusFromEnv() {
   const redisUrl = process.env.REDIS_URL;
@@ -31,17 +43,27 @@ function createEventBusFromEnv() {
 }
 
 async function main() {
+  const repository = createRepository();
   const eventBus = createEventBusFromEnv();
-  const app = createApp({ eventBus });
+  const app = createApp({ repository, eventBus });
 
   // Optional dev bootstrap admin from environment variables
   if (process.env.SEED_ADMIN_EMAIL && process.env.SEED_ADMIN_PASSWORD) {
-    await app.authService.seedAdmin({
-      email: process.env.SEED_ADMIN_EMAIL,
-      phone: process.env.SEED_ADMIN_PHONE || '+919800000001',
-      fullName: process.env.SEED_ADMIN_NAME || 'FirstGear Owner',
-      password: process.env.SEED_ADMIN_PASSWORD,
-    });
+    try {
+      await app.authService.seedAdmin({
+        email: process.env.SEED_ADMIN_EMAIL,
+        phone: process.env.SEED_ADMIN_PHONE || '+919800000001',
+        fullName: process.env.SEED_ADMIN_NAME || 'FirstGear Owner',
+        password: process.env.SEED_ADMIN_PASSWORD,
+      });
+      console.log(`[auth] Bootstrap admin ready: ${process.env.SEED_ADMIN_EMAIL}`);
+    } catch (err) {
+      if (err.code === 'CONFLICT' || err.statusCode === 409) {
+        console.log(`[auth] Bootstrap admin already exists: ${process.env.SEED_ADMIN_EMAIL}`);
+      } else {
+        throw err;
+      }
+    }
   }
 
   app.server.listen(app.config.port, () => {

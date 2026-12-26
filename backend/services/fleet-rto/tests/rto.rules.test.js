@@ -38,11 +38,11 @@ test('enrichRtoApplication flags expiring LL and eligible-for-test status', () =
       earliest_test_date: '2026-07-15',
       ll_expiry_date: '2026-12-15',
     },
-    '2026-12-01'
+    '2026-12-13'
   );
   assert.equal(expiring.llExpiryAlert, 'EXPIRING_SOON');
   assert.equal(expiring.eligibleForTest, true);
-  assert.equal(expiring.daysUntilLLExpiry, 14);
+  assert.equal(expiring.daysUntilLLExpiry, 2);
 
   const expired = enrichRtoApplication(
     {

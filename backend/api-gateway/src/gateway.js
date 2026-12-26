@@ -310,6 +310,31 @@ function createGatewayApp(configOverrides = {}) {
         });
         return;
       }
+
+      // Role blocklist & allowlist enforcement for the 4 profile groups
+      if (Array.isArray(route.blockRoles) && route.blockRoles.includes(verifiedUser.role)) {
+        sendJson(res, 403, {
+          success: false,
+          error: {
+            code: 'ROLE_FORBIDDEN',
+            message: `Role ${verifiedUser.role} is forbidden from accessing ${pathname}.`,
+            requestId,
+          },
+        });
+        return;
+      }
+
+      if (Array.isArray(route.allowedRoles) && !route.allowedRoles.includes(verifiedUser.role)) {
+        sendJson(res, 403, {
+          success: false,
+          error: {
+            code: 'ROLE_FORBIDDEN',
+            message: `Role ${verifiedUser.role} is forbidden from accessing ${pathname}.`,
+            requestId,
+          },
+        });
+        return;
+      }
     }
 
     let targetPath = `${pathname}${url.search}`;

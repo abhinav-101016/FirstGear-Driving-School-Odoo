@@ -2,6 +2,18 @@
 
 const { createApp } = require('./app');
 const { EventBus, RedisEventBusAdapter, QUEUE_NAMES } = require('./events/eventBus');
+const { PgBillingRepository } = require('./modules/billing/repository');
+
+function createRepository() {
+  if (process.env.USE_POSTGRES === 'true' && process.env.DATABASE_URL) {
+    const { Pool } = require('pg');
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    console.log('[billing] Connected PgBillingRepository to PostgreSQL (schema: billing)');
+    return new PgBillingRepository(pool);
+  }
+  console.log('[billing] Running with InMemoryBillingRepository (set USE_POSTGRES=true for PostgreSQL)');
+  return null;
+}
 
 function createEventBusFromEnv() {
   const redisUrl = process.env.REDIS_URL;
@@ -31,9 +43,12 @@ function createEventBusFromEnv() {
 }
 
 async function main() {
+  const repository = createRepository();
   const eventBus = createEventBusFromEnv();
-  const app = createApp({ eventBus });
-  await app.billingService.seedDefaultPackages();
+  const app = createApp({ repository, eventBus });
+  if (process.env.SEED_DEFAULT_PACKAGES === 'true') {
+    await app.billingService.seedDefaultPackages();
+  }
   app.server.listen(app.config.port, () => {
     console.log(`FirstGear Billing service listening on http://localhost:${app.config.port}`);
   });
