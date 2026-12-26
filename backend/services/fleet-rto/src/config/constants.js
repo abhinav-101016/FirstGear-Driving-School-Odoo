@@ -1,6 +1,7 @@
 export const ROLES = Object.freeze({
   ADMIN: 'ADMIN',
   OFFICE_STAFF: 'OFFICE_STAFF',
+  FLEET_STAFF: 'FLEET_STAFF',
   FIELD_STAFF: 'FIELD_STAFF',
   INSTRUCTOR: 'INSTRUCTOR',
   PARENT: 'PARENT',
@@ -52,7 +53,7 @@ export const RTO_STAGES = Object.freeze([
 export const RTO_RULES = Object.freeze({
   MIN_WAIT_DAYS_AFTER_LL: 30,
   LL_VALIDITY_MONTHS: 6,
-  EXPIRY_ALERT_DAYS: 30,
+  EXPIRY_ALERT_DAYS: 2,
   DEFAULT_FAIL_EXTRA_LESSONS: 3,
 });
 

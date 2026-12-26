@@ -1,290 +1,104 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
-  Download,
+  Award,
+  BarChart3,
+  Calendar,
+  Car,
+  ClipboardCheck,
+  FileText,
+  Home,
+  IndianRupee,
+  LogOut,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  TrendingUp,
   UserPlus,
+  Users,
+  Wallet,
 } from 'lucide-react';
-import {
-  ADMIN_METRICS,
-  AUDIT_EVENTS,
-  CANDIDATE_INSTRUCTORS,
-  COURSES,
-  INSTRUCTOR_TODAY_SCHEDULE,
-  LEARNER_UPCOMING_SLOTS,
-  LL_MOCK_QUESTIONS,
-  SAMPLE_LEADS,
-  VEHICLES,
-} from '../lib/data.js';
 import { getRoleConfig } from '../lib/roleConfig.js';
-import QuickActions from './QuickActions.jsx';
+import PasswordInput from './PasswordInput.jsx';
+import {
+  cancelSlot,
+  completeSlot,
+  createStaffAccount,
+  createVehicle,
+  dispatchBreakdownSwap,
+  evaluateCandidate,
+  getAnalyticsDashboard,
+  getFleetAlerts,
+  getLearnerInvoices,
+  getLearnerProgress,
+  getMockTestQuestions,
+  getRevenueReport,
+  listAuditLogs,
+  listBillingPackages,
+  listInstructorPayouts,
+  listInstructorProfiles,
+  listLeads,
+  listRtoApplications,
+  listSlots,
+  listVehicles,
+  recordOfflinePayment,
+  submitLeadOrBooking,
+  submitMockTest,
+  traceTrafficFine,
+  updateRtoApplication,
+} from '../lib/api.js';
 
-/* Reusable inline LL Mock Test (used ONLY by CHILD and SELF) */
-function InlineMockTest() {
-  const [answers, setAnswers] = useState({});
-  const [submitted, setSubmitted] = useState(false);
+const TAB_ICONS = {
+  analytics: BarChart3,
+  audits: FileText,
+  staff: UserPlus,
+  payroll: Wallet,
+  fleet: Car,
+  alerts: AlertTriangle,
+  fines: ShieldCheck,
+  instructors: Users,
+  evaluate: ClipboardCheck,
+  enquiries: Users,
+  schedule: Calendar,
+  skills: ClipboardCheck,
+  progress: TrendingUp,
+  mockTest: Award,
+  rto: ShieldCheck,
+  billing: IndianRupee,
+  payout: Wallet,
+};
 
-  const score = LL_MOCK_QUESTIONS.reduce(
-    (sum, q, idx) => sum + (answers[idx] === q.answerIndex ? 1 : 0),
-    0
-  );
-  const readiness = score >= 4 ? 'READY' : score >= 3 ? 'ALMOST_READY' : 'NOT_READY';
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {submitted && (
-        <div className={`fg-panel-card ${score >= 4 ? 'is-success' : ''}`}>
-          <div className="fg-row-between">
-            <strong>
-              Score: {score} / {LL_MOCK_QUESTIONS.length}
-            </strong>
-            <span
-              style={{
-                fontWeight: 800,
-                fontSize: '0.72rem',
-                padding: '3px 10px',
-                borderRadius: 999,
-                background: '#0A111F',
-                color: '#FFD200',
-              }}
-            >
-              {readiness}
-            </span>
-          </div>
-          <span style={{ fontSize: '0.82rem' }}>
-            {score >= 4
-              ? 'Ready for the real Learner’s Licence test.'
-              : 'Review the explanations below and retry once more.'}
-          </span>
-        </div>
-      )}
-
-      {LL_MOCK_QUESTIONS.map((q, qIdx) => (
-        <div key={q.id} className="fg-panel-card">
-          <strong style={{ fontSize: '0.88rem' }}>
-            {qIdx + 1}. {q.question}
-          </strong>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {q.options.map((opt, oIdx) => {
-              const isSelected = answers[qIdx] === oIdx;
-              const cls = submitted
-                ? oIdx === q.answerIndex
-                  ? 'is-correct'
-                  : isSelected
-                  ? 'is-wrong'
-                  : ''
-                : isSelected
-                ? 'is-selected'
-                : '';
-              return (
-                <button
-                  key={opt}
-                  type="button"
-                  className={`fg-quiz-option ${cls}`}
-                  onClick={() => !submitted && setAnswers((p) => ({ ...p, [qIdx]: oIdx }))}
-                >
-                  {opt}
-                </button>
-              );
-            })}
-          </div>
-          {submitted && (
-            <span style={{ fontSize: '0.76rem', color: 'var(--color-muted)' }}>
-              {q.explanation}
-            </span>
-          )}
-        </div>
-      ))}
-
-      {!submitted ? (
-        <button
-          type="button"
-          className="btn-primary"
-          style={{ alignSelf: 'flex-start' }}
-          disabled={Object.keys(answers).length < LL_MOCK_QUESTIONS.length}
-          onClick={() => setSubmitted(true)}
-        >
-          Grade my mock test
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="fg-btn-outline"
-          style={{ alignSelf: 'flex-start' }}
-          onClick={() => {
-            setAnswers({});
-            setSubmitted(false);
-          }}
-        >
-          Retry practice test
-        </button>
-      )}
-    </div>
-  );
+function formatInr(val) {
+  return `₹${Number(val || 0).toLocaleString('en-IN')}`;
 }
 
-/* Reusable RTO Dates calculator / tracker */
-function InlineRtoDates({ readOnly = false }) {
-  const [llDate, setLlDate] = useState('2026-12-01');
-  const parsed = new Date(llDate);
-  const validDate = !Number.isNaN(parsed.getTime());
-  const minTestDate = validDate ? new Date(parsed.getTime() + 30 * 86400000) : null;
-  const expiryDate = validDate ? new Date(parsed.getTime() + 180 * 86400000) : null;
-
-  return (
-    <div className="fg-panel-card">
-      <strong style={{ fontSize: '0.94rem' }}>
-        {readOnly ? 'Learner’s Licence & RTO Dates (Read-Only)' : 'RTO Pipeline Date Tracker'}
-      </strong>
-      {!readOnly ? (
-        <div className="fg-field" style={{ maxWidth: 300 }}>
-          <label htmlFor="ws-ll-date">Learner’s Licence (LL) issue date</label>
-          <input
-            id="ws-ll-date"
-            type="date"
-            className="fg-input"
-            value={llDate}
-            onChange={(e) => setLlDate(e.target.value)}
-          />
-        </div>
-      ) : (
-        <div style={{ fontSize: '0.84rem', color: 'var(--color-muted)' }}>
-          LL Issued: <strong>01 Dec 2026</strong> · Practised vehicle: <strong>Car 4</strong>
-        </div>
-      )}
-      {validDate && (
-        <div className="fg-kv-grid">
-          <div className="fg-kv-box">
-            <span className="fg-kv-label">Earliest RTO test (30 days)</span>
-            <span className="fg-kv-val">
-              {minTestDate.toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              })}
-            </span>
-          </div>
-          <div className="fg-kv-box">
-            <span className="fg-kv-label">LL expiry (6 months)</span>
-            <span className="fg-kv-val">
-              {expiryDate.toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              })}
-            </span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+function friendlyError(err) {
+  if (!err) return '';
+  if (err.status >= 500 || /unexpected internal error/i.test(err.message)) {
+    return 'Database connection is pending for this module. Connect PostgreSQL to load live records.';
+  }
+  return err.message;
 }
 
-/* Reusable GST & Offline Payment / Invoice Panel (NEVER rendered for CHILD or INSTRUCTOR or FIELD_STAFF) */
-function InlineBillingPanel({ allowOfflineEntry = false, onOpenGst, onNotify }) {
-  const [courseCode, setCourseCode] = useState('CAR_PLUS_LICENCE');
-  const [payMode, setPayMode] = useState('UPI');
-  const [payAmount, setPayAmount] = useState('5250');
-  const [receipts, setReceipts] = useState([
-    { id: 'FG/2026-27/000142', learner: 'Ananya Patil', amount: '₹5,250', mode: 'UPI', status: 'PARTIALLY PAID' },
-  ]);
-
-  const selectedCourse = COURSES.find((c) => c.code === courseCode) || COURSES[1];
-
-  const handleRecordPayment = (e) => {
-    e.preventDefault();
-    const id = `FG/2026-27/000${143 + receipts.length}`;
-    setReceipts((prev) => [
-      { id, learner: 'Walk-in / Linked Learner', amount: `₹${Number(payAmount || 0).toLocaleString('en-IN')}`, mode: payMode, status: 'RECORDED' },
-      ...prev,
-    ]);
-    onNotify(`Offline ${payMode} payment recorded (${id}).`);
-  };
-
+function EmptyState({ icon: Icon = FileText, title, description }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="fg-panel-card">
-        <div className="fg-row-between" style={{ flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: '0.94rem' }}>Invoice FG/2026-27/000142 · Car + Licence</strong>
-          <button type="button" className="fg-btn-outline" onClick={onOpenGst}>
-            Open GST Fee Split Calculator
-          </button>
-        </div>
-        <div className="fg-kv-grid">
-          <div className="fg-kv-box">
-            <span className="fg-kv-label">Paid (UPI on join)</span>
-            <span className="fg-kv-val">₹5,250</span>
-          </div>
-          <div className="fg-kv-box">
-            <span className="fg-kv-label">Balance before test</span>
-            <span className="fg-kv-val">₹5,250</span>
-          </div>
-        </div>
-        <div style={{ fontSize: '0.8rem', color: 'var(--color-muted)' }}>
-          Separates taxable training fee (<strong>₹9,000 + GST</strong>) from pass-through government RTO fee (<strong>₹1,500 at 0% GST</strong>).
-        </div>
+    <div className="fg-empty">
+      <div className="fg-empty-icon">
+        <Icon size={20} />
       </div>
-
-      {allowOfflineEntry && (
-        <form className="fg-panel-card fg-form" onSubmit={handleRecordPayment}>
-          <strong style={{ fontSize: '0.92rem' }}>Record Offline Payment (Cash / Card / UPI)</strong>
-          <div className="fg-kv-grid">
-            <div className="fg-field">
-              <label htmlFor="off-course">Course</label>
-              <select
-                id="off-course"
-                className="fg-select"
-                value={courseCode}
-                onChange={(e) => setCourseCode(e.target.value)}
-              >
-                {COURSES.slice(0, 4).map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name} (₹{c.totalInr.toLocaleString('en-IN')})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="fg-field">
-              <label htmlFor="off-mode">Payment Mode</label>
-              <select
-                id="off-mode"
-                className="fg-select"
-                value={payMode}
-                onChange={(e) => setPayMode(e.target.value)}
-              >
-                <option value="UPI">UPI</option>
-                <option value="CASH">Cash</option>
-                <option value="CARD">Card</option>
-              </select>
-            </div>
-          </div>
-          <div className="fg-row-between" style={{ flexWrap: 'wrap' }}>
-            <div className="fg-field" style={{ minWidth: 220, flex: 1 }}>
-              <label htmlFor="off-amt">Amount (INR) · {selectedCourse.name}</label>
-              <input
-                id="off-amt"
-                type="number"
-                min="1"
-                className="fg-input"
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-                required
-              />
-            </div>
-            <button type="submit" className="btn-primary" style={{ alignSelf: 'flex-end' }}>
-              Record Payment
-            </button>
-          </div>
-          {receipts.map((r) => (
-            <div key={r.id} className="fg-row-between" style={{ fontSize: '0.8rem', borderTop: '1px solid var(--color-border)', paddingTop: 8 }}>
-              <span><strong>{r.id}</strong> · {r.mode}</span>
-              <span><strong>{r.amount}</strong> ({r.status})</span>
-            </div>
-          ))}
-        </form>
-      )}
+      <h4>{title}</h4>
+      <p>{description}</p>
     </div>
   );
+}
+
+function initials(name = '') {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('') || 'FG';
 }
 
 export default function RoleWorkspace({
@@ -292,635 +106,954 @@ export default function RoleWorkspace({
   activeTab,
   gatewayOnline,
   onSelectTab,
-  onOpenModal,
-  onProfileComplete,
+  onGoHome,
+  onLogout,
   onNotify,
 }) {
-  const roleCfg = getRoleConfig(authUser.role);
+  const cfg = getRoleConfig(authUser.role);
+  const effectiveTab = activeTab || cfg.workspaceTabs[0].id;
+  const currentTabMeta = cfg.workspaceTabs.find((t) => t.id === effectiveTab) || cfg.workspaceTabs[0];
+  const effectiveLearnerId = authUser.linkedLearnerId || authUser.id;
 
-  /* Shared local state per isolated session */
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState(null); // { type: 'warn' | 'error', text }
   const [range, setRange] = useState('monthly');
-  const [staffName, setStaffName] = useState('');
-  const [staffRole, setStaffRole] = useState('OFFICE_STAFF');
-  const [seededStaff, setSeededStaff] = useState([]);
 
-  const [candidates, setCandidates] = useState(CANDIDATE_INSTRUCTORS);
-  const [selectedCandidateId, setSelectedCandidateId] = useState(CANDIDATE_INSTRUCTORS[0].id);
-  const [evalScore, setEvalScore] = useState(8);
-  const [evalResult, setEvalResult] = useState(null);
+  // Live PostgreSQL state (zero mock data)
+  const [analytics, setAnalytics] = useState(null);
+  const [revenue, setRevenue] = useState(null);
+  const [audits, setAudits] = useState([]);
+  const [vehicles, setVehicles] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [instructors, setInstructors] = useState([]);
+  const [leads, setLeads] = useState([]);
+  const [slots, setSlots] = useState([]);
+  const [progress, setProgress] = useState(null);
+  const [rtoApps, setRtoApps] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [packages, setPackages] = useState([]);
+  const [payouts, setPayouts] = useState([]);
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [quizAnswers, setQuizAnswers] = useState({});
+  const [quizResult, setQuizResult] = useState(null);
 
-  const [leads, setLeads] = useState(SAMPLE_LEADS);
+  // Forms
+  const [staffForm, setStaffForm] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    role: 'FLEET_STAFF',
+    password: '',
+  });
+  const [staffSubmitting, setStaffSubmitting] = useState(false);
+  const [vehicleForm, setVehicleForm] = useState({
+    vehicleId: '',
+    registrationNo: '',
+    label: '',
+    vehicleType: 'CAR',
+  });
+  const [leadForm, setLeadForm] = useState({ fullName: '', phone: '', courseType: 'CAR_LEARNER', source: 'WALK_IN' });
+  const [evalForm, setEvalForm] = useState({ candidateName: '', candidatePhone: '', score: 80, result: 'PASS' });
+  const [fineQuery, setFineQuery] = useState({ vehicleId: '', timestamp: '' });
+  const [fineResult, setFineResult] = useState(null);
 
-  const [skills, setSkills] = useState([
-    { name: 'Steering & city traffic', status: 'Strong' },
-    { name: 'Reverse parking', status: 'Focus next' },
-    { name: 'Hill start & clutch', status: 'Focus next' },
-  ]);
-  const [newPassword, setNewPassword] = useState('');
-  const [shift, setShift] = useState('MORNING');
-  const [specialization, setSpecialization] = useState('CAR');
+  const loadTabData = useCallback(async () => {
+    setLoading(true);
+    setNotice(null);
+    try {
+      if (effectiveTab === 'analytics' && authUser.role === 'ADMIN') {
+        const [dashRes, revRes] = await Promise.allSettled([
+          getAnalyticsDashboard(range),
+          getRevenueReport(),
+        ]);
+        setAnalytics(dashRes.status === 'fulfilled' ? dashRes.value?.data || null : null);
+        setRevenue(revRes.status === 'fulfilled' ? revRes.value || null : null);
+        if (dashRes.status === 'rejected') {
+          setNotice({ type: 'warn', text: friendlyError(dashRes.reason) });
+        }
+      } else if (effectiveTab === 'audits' && authUser.role === 'ADMIN') {
+        const res = await listAuditLogs(50);
+        setAudits(res?.data || []);
+      } else if (effectiveTab === 'payroll' && authUser.role === 'ADMIN') {
+        const res = await listInstructorPayouts();
+        setPayouts(res?.payouts || []);
+      } else if (effectiveTab === 'fleet') {
+        const res = await listVehicles();
+        setVehicles(res?.data || []);
+      } else if (effectiveTab === 'alerts') {
+        const res = await getFleetAlerts();
+        setAlerts(res?.data?.vehicles || []);
+      } else if (effectiveTab === 'instructors') {
+        const res = await listInstructorProfiles();
+        setInstructors(res?.data || []);
+      } else if (effectiveTab === 'enquiries') {
+        const res = await listLeads();
+        setLeads(res?.data || res?.leads || []);
+      } else if (effectiveTab === 'schedule' || effectiveTab === 'skills') {
+        const res = await listSlots();
+        setSlots(res?.data || []);
+      } else if (effectiveTab === 'progress') {
+        const res = await getLearnerProgress(effectiveLearnerId);
+        setProgress(res?.data || null);
+      } else if (effectiveTab === 'rto') {
+        const res = await listRtoApplications();
+        setRtoApps(res?.data || []);
+      } else if (effectiveTab === 'billing') {
+        const [pkgs, invs] = await Promise.all([
+          listBillingPackages().catch(() => ({ packages: [] })),
+          authUser.role === 'OFFICE_STAFF' || authUser.role === 'ADMIN'
+            ? Promise.resolve({ invoices: [] })
+            : getLearnerInvoices(effectiveLearnerId).catch(() => ({ invoices: [] })),
+        ]);
+        setPackages(pkgs?.packages || []);
+        setInvoices(invs?.invoices || []);
+      } else if (effectiveTab === 'payout' && authUser.role === 'INSTRUCTOR') {
+        const res = await listInstructorPayouts();
+        setPayouts(res?.payouts || []);
+      } else if (effectiveTab === 'mockTest') {
+        const res = await getMockTestQuestions(5);
+        setQuizQuestions(res?.data || []);
+        setQuizAnswers({});
+        setQuizResult(null);
+      }
+    } catch (err) {
+      setNotice({ type: err.status >= 500 ? 'warn' : 'error', text: friendlyError(err) });
+    } finally {
+      setLoading(false);
+    }
+  }, [effectiveTab, authUser.role, effectiveLearnerId, range]);
 
-  const [cancelHours, setCancelHours] = useState(4);
+  useEffect(() => {
+    loadTabData();
+  }, [loadTabData]);
 
-  const metrics = ADMIN_METRICS[range];
-  const selectedCandidate = candidates.find((c) => c.id === selectedCandidateId) || candidates[0];
-
-  const exportCsv = () => {
-    const csv = `Range,Revenue,PendingDues,Conversion,PassRate\n${range},"${metrics.revenue}","${metrics.pendingDues}",${metrics.conversion},${metrics.passRate}\n`;
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `firstgear-analytics-${range}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    onNotify(`Exported firstgear-analytics-${range}.csv`);
-  };
-
-  const handleSeedStaff = (e) => {
+  const handleCreateStaff = async (e) => {
     e.preventDefault();
-    if (!staffName.trim()) return;
-    setSeededStaff((prev) => [
-      { name: staffName.trim(), role: staffRole, time: 'Just now' },
-      ...prev,
-    ]);
-    onNotify(`Seeded ${staffRole} account for ${staffName.trim()}.`);
-    setStaffName('');
+    setStaffSubmitting(true);
+    setNotice(null);
+    try {
+      await createStaffAccount(staffForm);
+      onNotify?.(`Created ${staffForm.role === 'FLEET_STAFF' ? 'Vehicle Manager' : 'Instructor & Profiles Manager'} account.`);
+      setStaffForm({ fullName: '', email: '', phone: '', role: 'FLEET_STAFF', password: '' });
+    } catch (err) {
+      setNotice({ type: 'error', text: friendlyError(err) });
+    } finally {
+      setStaffSubmitting(false);
+    }
   };
 
-  const handleEvaluate = (outcome) => {
-    const tempId = `INS-${Math.floor(100 + Math.random() * 900)}`;
-    setCandidates((prev) =>
-      prev.map((c) => (c.id === selectedCandidate.id ? { ...c, status: outcome } : c))
-    );
-    setEvalResult({
-      outcome,
-      candidate: selectedCandidate.name,
-      score: evalScore,
-      tempId,
-      tempPass: outcome === 'PASS' ? `FG#${Math.floor(1000 + Math.random() * 8999)}` : null,
-    });
-    onNotify(
-      outcome === 'PASS'
-        ? `INSTRUCTOR_PASSED emitted → temp login ${tempId} generated.`
-        : `${selectedCandidate.name} marked FAIL.`
-    );
-  };
-
-  const toggleSkill = (idx) => {
-    setSkills((prev) =>
-      prev.map((s, i) =>
-        i === idx ? { ...s, status: s.status === 'Strong' ? 'Focus next' : 'Strong' } : s
-      )
-    );
-  };
-
-  const handleCompleteInstructorProfile = (e) => {
+  const handleAddVehicle = async (e) => {
     e.preventDefault();
-    onProfileComplete();
-    onNotify(`Password updated & profile completed (${shift} · ${specialization}).`);
+    setNotice(null);
+    try {
+      await createVehicle(vehicleForm);
+      onNotify?.(`Added vehicle ${vehicleForm.vehicleId}.`);
+      setVehicleForm({ vehicleId: '', registrationNo: '', label: '', vehicleType: 'CAR' });
+      loadTabData();
+    } catch (err) {
+      setNotice({ type: 'error', text: friendlyError(err) });
+    }
   };
+
+  const handleBreakdown = async (vehicleId) => {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      await dispatchBreakdownSwap(vehicleId, { date: today, reason: 'Reported via dashboard' });
+      onNotify?.(`Breakdown reported for ${vehicleId}.`);
+      loadTabData();
+    } catch (err) {
+      setNotice({ type: 'error', text: friendlyError(err) });
+    }
+  };
+
+  const handleAddLead = async (e) => {
+    e.preventDefault();
+    try {
+      await submitLeadOrBooking(leadForm);
+      onNotify?.(`Saved enquiry for ${leadForm.fullName}.`);
+      setLeadForm({ fullName: '', phone: '', courseType: 'CAR_LEARNER', source: 'WALK_IN' });
+      loadTabData();
+    } catch (err) {
+      setNotice({ type: 'error', text: friendlyError(err) });
+    }
+  };
+
+  const handleEvaluateCandidate = async (e) => {
+    e.preventDefault();
+    try {
+      await evaluateCandidate(evalForm);
+      onNotify?.(`Recorded ${evalForm.result} for ${evalForm.candidateName}.`);
+      setEvalForm({ candidateName: '', candidatePhone: '', score: 80, result: 'PASS' });
+    } catch (err) {
+      setNotice({ type: 'error', text: friendlyError(err) });
+    }
+  };
+
+  const handleTraceFine = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await traceTrafficFine(fineQuery.vehicleId, fineQuery.timestamp);
+      setFineResult(res?.data || null);
+    } catch (err) {
+      setNotice({ type: 'error', text: friendlyError(err) });
+    }
+  };
+
+  const handleSubmitQuiz = async () => {
+    try {
+      const answers = quizQuestions.map((q) => ({ questionId: q.id, selectedIndex: quizAnswers[q.id] ?? 0 }));
+      const res = await submitMockTest({ learnerId: effectiveLearnerId, learnerName: authUser.name, answers });
+      setQuizResult(res?.data || null);
+      onNotify?.('Mock test submitted.');
+    } catch (err) {
+      setNotice({ type: 'error', text: friendlyError(err) });
+    }
+  };
+
+  const kpis = analytics?.kpis;
+  const revByCourse = analytics?.revenueByCourse || {};
 
   return (
-    <div style={{ minHeight: '72vh', backgroundColor: 'var(--color-canvas)' }}>
-      {/* Workspace Header Band */}
-      <section className="fg-band fg-band-surface" style={{ paddingTop: 32, paddingBottom: 28 }}>
-        <div className="fg-container" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="fg-row-between" style={{ flexWrap: 'wrap' }}>
-            <div>
-              <span className="fg-eyebrow-dark">{roleCfg.label} Workspace</span>
-              <h1 className="fg-section-title" style={{ marginTop: 8 }}>
-                {roleCfg.workspaceTitle}
-              </h1>
-              <p className="fg-spotlight-lead" style={{ margin: '6px 0 0' }}>
-                {roleCfg.workspaceSubtitle}
-              </p>
-            </div>
-            <div className="fg-status-bar" style={{ minWidth: 260 }}>
-              <span>API Gateway (:8080)</span>
-              <span className={`fg-status-pill ${gatewayOnline ? 'is-live' : ''}`}>
-                {gatewayOnline ? 'Live Connected' : 'Demo Preview Mode'}
-              </span>
-            </div>
+    <div className="fg-app-shell">
+      {/* Left Navigation Sidebar */}
+      <aside className="fg-sidebar">
+        <div className="fg-sb-brand">
+          <div className="fg-sb-mark">FG</div>
+          <div>
+            <div className="fg-sb-wordmark">FIRSTGEAR</div>
+            <div className="fg-sb-role-tag">{cfg.label}</div>
           </div>
         </div>
-      </section>
 
-      {/* Filtered Role QuickActions */}
-      <QuickActions
-        authUser={authUser}
-        onSelectNavTab={onSelectTab}
-        onOpenModal={onOpenModal}
-      />
+        <nav className="fg-sb-nav" aria-label="Workspace navigation">
+          <div className="fg-sb-section-label">Workspace</div>
+          {cfg.workspaceTabs.map((t) => {
+            const Icon = TAB_ICONS[t.id] || FileText;
+            const active = effectiveTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                className={`fg-sb-link ${active ? 'is-active' : ''}`}
+                onClick={() => onSelectTab(t.id)}
+              >
+                <Icon size={17} />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-      {/* Active Role Tab Bar & Content */}
-      <section className="fg-container" style={{ paddingBottom: 72 }}>
-        <div className="fg-tabs" role="tablist" aria-label={`${roleCfg.label} sections`}>
-          {roleCfg.workspaceTabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === t.id}
-              className={`fg-tab ${activeTab === t.id ? 'is-active' : ''}`}
-              onClick={() => onSelectTab(t.id)}
-            >
-              {t.label}
+        <div className="fg-sb-footer">
+          <div className="fg-sb-user">
+            <div className="fg-sb-avatar">{initials(authUser.name)}</div>
+            <div className="fg-sb-user-info">
+              <div className="fg-sb-user-name">{authUser.name}</div>
+              <div className="fg-sb-user-email">{authUser.email}</div>
+            </div>
+          </div>
+          <div className="fg-sb-actions">
+            <button type="button" className="fg-sb-action-btn" onClick={onGoHome}>
+              <Home size={13} /> Site
             </button>
-          ))}
+            <button type="button" className="fg-sb-action-btn" onClick={onLogout}>
+              <LogOut size={13} /> Sign out
+            </button>
+          </div>
         </div>
+      </aside>
 
-        <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* =================== ADMIN =================== */}
-          {authUser.role === 'ADMIN' && activeTab === 'analytics' && (
+      {/* Main Content Area */}
+      <div className="fg-main">
+        <header className="fg-topbar">
+          <div>
+            <h1 className="fg-topbar-title">{currentTabMeta?.label}</h1>
+            <p className="fg-topbar-sub">{cfg.workspaceSubtitle}</p>
+          </div>
+          <div className="fg-topbar-right">
+            <span className={`fg-conn-pill ${gatewayOnline ? 'is-live' : ''}`}>
+              <span className="fg-conn-dot" />
+              {gatewayOnline ? 'Gateway Online' : 'Gateway Offline'}
+            </span>
+            <button type="button" className="fg-icon-btn" onClick={loadTabData} disabled={loading}>
+              <RefreshCw size={14} />
+              <span>{loading ? 'Loading' : 'Refresh'}</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="fg-content">
+          {notice && (
+            <div className={`fg-notice ${notice.type === 'error' ? 'is-error' : ''}`} role="alert">
+              <AlertTriangle size={16} />
+              <span>{notice.text}</span>
+            </div>
+          )}
+
+          {/* ================= ADMIN: ANALYTICS ================= */}
+          {effectiveTab === 'analytics' && (
             <>
-              <div className="fg-row-between" style={{ flexWrap: 'wrap' }}>
-                <div className="fg-role-grid">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <span style={{ fontSize: 13, color: 'var(--color-muted)' }}>
+                  Key business metrics
+                </span>
+                <div className="fg-range-group">
                   {['daily', 'weekly', 'monthly'].map((r) => (
                     <button
                       key={r}
                       type="button"
-                      className={`fg-role-chip ${range === r ? 'is-active' : ''}`}
+                      className={`fg-range-btn ${range === r ? 'is-active' : ''}`}
                       onClick={() => setRange(r)}
                     >
-                      {r[0].toUpperCase() + r.slice(1)}
+                      {r === 'daily' ? 'Today' : r === 'weekly' ? '7 Days' : '30 Days'}
                     </button>
                   ))}
                 </div>
-                <button type="button" className="fg-btn-outline" onClick={exportCsv}>
-                  <Download size={16} /> Export CSV
-                </button>
               </div>
+
               <div className="fg-kpi-grid">
-                <div className="fg-kpi-item">
-                  <div className="fg-kpi-value">{metrics.revenue}</div>
-                  <div className="fg-kpi-label">Revenue ({range})</div>
+                <div className="fg-kpi">
+                  <div className="fg-kpi-top">
+                    <span>Revenue</span>
+                    <IndianRupee size={15} />
+                  </div>
+                  <div className="fg-kpi-val">{formatInr(kpis?.totalRevenueInr ?? revenue?.totalCollectedInr)}</div>
+                  <div className="fg-kpi-meta">Govt RTO: {formatInr(kpis?.totalGovtFeesInr)}</div>
                 </div>
-                <div className="fg-kpi-item">
-                  <div className="fg-kpi-value">{metrics.pendingDues}</div>
-                  <div className="fg-kpi-label">Pending Dues</div>
+                <div className="fg-kpi">
+                  <div className="fg-kpi-top">
+                    <span>Net Profit</span>
+                    <TrendingUp size={15} />
+                  </div>
+                  <div className="fg-kpi-val">{formatInr(kpis?.netProfitInr)}</div>
+                  <div className="fg-kpi-meta">Vehicle costs: {formatInr(kpis?.totalVehicleCostInr)}</div>
                 </div>
-                <div className="fg-kpi-item">
-                  <div className="fg-kpi-value">{metrics.conversion}</div>
-                  <div className="fg-kpi-label">Enquiry Conversion</div>
+                <div className="fg-kpi">
+                  <div className="fg-kpi-top">
+                    <span>Pending Dues</span>
+                    <Wallet size={15} />
+                  </div>
+                  <div className="fg-kpi-val">{formatInr(kpis?.pendingDuesInr ?? revenue?.totalDueInr)}</div>
+                  <div className="fg-kpi-meta">Outstanding balances</div>
                 </div>
-                <div className="fg-kpi-item">
-                  <div className="fg-kpi-value">{metrics.passRate}</div>
-                  <div className="fg-kpi-label">First-Try Pass Rate</div>
+                <div className="fg-kpi">
+                  <div className="fg-kpi-top">
+                    <span>1st-Try Pass Rate</span>
+                    <Award size={15} />
+                  </div>
+                  <div className="fg-kpi-val">{kpis?.firstTryPassRatePercent ?? 0}%</div>
+                  <div className="fg-kpi-meta">Conversion: {kpis?.conversionRatePercent ?? 0}%</div>
                 </div>
               </div>
-              <div className="fg-panel-card" style={{ fontSize: '0.88rem' }}>
-                <div><strong>Top Course:</strong> {metrics.topCourse}</div>
-                <div><strong>Fleet Running Cost:</strong> {metrics.fleetCost}</div>
-                <div style={{ color: '#991b1b', fontWeight: 700 }}>
-                  Repeat-breakdown flag: Car 7 (3 incidents this month)
+
+              <div className="fg-card">
+                <div className="fg-card-head">
+                  <div>
+                    <h2 className="fg-card-title">Revenue by Course</h2>
+                    <p className="fg-card-desc">School fee collections excluding government RTO pass-through fees.</p>
+                  </div>
                 </div>
+                {kpis ? (
+                  <div className="fg-table-wrap">
+                    <table className="fg-table">
+                      <thead>
+                        <tr><th>Course</th><th style={{ textAlign: 'right' }}>Revenue</th></tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(revByCourse).map(([course, amount]) => (
+                          <tr key={course}>
+                            <td><strong>{course.replace(/_/g, ' ')}</strong></td>
+                            <td style={{ textAlign: 'right' }}>{formatInr(amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <EmptyState
+                    icon={BarChart3}
+                    title="No analytics data yet"
+                    description="As soon as enquiries, payments, lessons, and vehicle logs are recorded in PostgreSQL, totals appear here."
+                  />
+                )}
               </div>
             </>
           )}
 
-          {authUser.role === 'ADMIN' && activeTab === 'audits' && (
-            <div className="fg-panel-card">
-              <strong style={{ fontSize: '0.94rem' }}>Immutable Audit Log (audit.audit_logs)</strong>
-              {AUDIT_EVENTS.map((ev) => (
-                <div key={ev.id} style={{ fontSize: '0.84rem', paddingBottom: 10, borderBottom: '1px solid var(--color-border)' }}>
-                  <div className="fg-row-between">
-                    <code style={{ fontWeight: 800, color: 'var(--color-ink)' }}>{ev.event}</code>
-                    <span style={{ color: 'var(--color-muted)' }}>{ev.time}</span>
-                  </div>
-                  <div>{ev.detail}</div>
-                  <div style={{ color: 'var(--color-muted)' }}>{ev.actor}</div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {authUser.role === 'ADMIN' && activeTab === 'staff' && (
-            <form className="fg-panel-card fg-form" onSubmit={handleSeedStaff}>
-              <strong style={{ fontSize: '0.94rem' }}>Seed Staff Accounts (POST /api/admin/staff)</strong>
-              <div className="fg-kv-grid">
-                <input
-                  className="fg-input"
-                  placeholder="Staff full name"
-                  value={staffName}
-                  onChange={(e) => setStaffName(e.target.value)}
-                  required
-                />
-                <select
-                  className="fg-select"
-                  value={staffRole}
-                  onChange={(e) => setStaffRole(e.target.value)}
-                >
-                  <option value="OFFICE_STAFF">OFFICE_STAFF</option>
-                  <option value="FIELD_STAFF">FIELD_STAFF</option>
-                </select>
-              </div>
-              <button type="submit" className="btn-primary" style={{ alignSelf: 'flex-start' }}>
-                <UserPlus size={16} /> Seed Staff Account
-              </button>
-              {seededStaff.map((s, i) => (
-                <div key={i} style={{ fontSize: '0.82rem' }}>
-                  Created <strong>{s.name}</strong> ({s.role}) · {s.time}
-                </div>
-              ))}
-            </form>
-          )}
-
-          {authUser.role === 'ADMIN' && activeTab === 'payroll' && (
-            <div className="fg-panel-card">
-              <strong style={{ fontSize: '0.94rem' }}>Instructor Payroll (GET /api/admin/payroll/instructors)</strong>
-              {[
-                { name: 'Rajesh Kulkarni', hrs: '94.5 hrs', pay: '₹33,075', status: 'APPROVED' },
-                { name: 'Meera Joshi', hrs: '82.0 hrs', pay: '₹28,700', status: 'PENDING' },
-                { name: 'Sanjay Bhosale', hrs: '76.5 hrs', pay: '₹26,775', status: 'PAID' },
-              ].map((p) => (
-                <div key={p.name} className="fg-row-between" style={{ fontSize: '0.88rem', paddingBottom: 8, borderBottom: '1px solid var(--color-border)' }}>
-                  <span><strong>{p.name}</strong> · {p.hrs}</span>
-                  <span><strong>{p.pay}</strong> ({p.status})</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {authUser.role === 'ADMIN' && activeTab === 'fleet' && (
-            <div className="fg-panel-card">
-              <div className="fg-row-between" style={{ flexWrap: 'wrap' }}>
-                <strong style={{ fontSize: '0.94rem' }}>Fleet Overview (12 dual-control cars &amp; 6 scooters)</strong>
-                <button
-                  type="button"
-                  className="fg-btn-outline"
-                  onClick={() => onOpenModal({ type: 'breakdown', initialTab: 'fleet' })}
-                >
-                  Open Fleet &amp; Breakdown Dispatch
-                </button>
-              </div>
-              {VEHICLES.map((v) => (
-                <div key={v.id} className="fg-row-between" style={{ fontSize: '0.84rem', paddingBottom: 8, borderBottom: '1px solid var(--color-border)' }}>
+          {/* ================= ADMIN: STAFF MANAGEMENT ================= */}
+          {effectiveTab === 'staff' && (
+            <div className="fg-split-2">
+              <div className="fg-card">
+                <div className="fg-card-head">
                   <div>
-                    <strong>{v.label}</strong>
-                    <div style={{ color: 'var(--color-muted)' }}>
-                      Fuel MTD: {v.fuelMtd} · Insurance due: {v.insuranceDue} · Prior breakdowns: {v.breakdowns}
-                    </div>
-                  </div>
-                  <span style={{ fontWeight: 800, fontSize: '0.7rem', padding: '4px 10px', borderRadius: 999, background: v.status === 'ACTIVE' || v.status === 'STANDBY' ? '#dcfce7' : '#fee2e2', color: v.status === 'ACTIVE' || v.status === 'STANDBY' ? '#166534' : '#991b1b' }}>
-                    {v.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* =================== FIELD_STAFF =================== */}
-          {authUser.role === 'FIELD_STAFF' && activeTab === 'queue' && (
-            <div className="fg-panel-card">
-              <strong style={{ fontSize: '0.94rem' }}>Pending Candidate Instructors Queue</strong>
-              {candidates.map((c) => (
-                <div key={c.id} className="fg-row-between" style={{ fontSize: '0.86rem', paddingBottom: 10, borderBottom: '1px solid var(--color-border)' }}>
-                  <div>
-                    <strong>{c.name}</strong> ({c.id})
-                    <div style={{ color: 'var(--color-muted)', fontSize: '0.8rem' }}>
-                      Vehicle: {c.vehicleType} · Experience: {c.experience}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontWeight: 800, fontSize: '0.72rem', padding: '4px 10px', borderRadius: 999, background: c.status === 'PASS' ? '#dcfce7' : c.status === 'FAIL' ? '#fee2e2' : '#FFD200', color: c.status === 'PASS' ? '#166534' : c.status === 'FAIL' ? '#991b1b' : '#0A111F' }}>
-                      {c.status}
-                    </span>
-                    <button
-                      type="button"
-                      className="fg-btn-outline"
-                      onClick={() => {
-                        setSelectedCandidateId(c.id);
-                        onSelectTab('evaluate');
-                      }}
-                    >
-                      Evaluate
-                    </button>
+                    <h2 className="fg-card-title">Create Staff Account</h2>
+                    <p className="fg-card-desc">Assign one of the two FirstGear staff responsibilities.</p>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
 
-          {authUser.role === 'FIELD_STAFF' && activeTab === 'evaluate' && (
-            <div className="fg-panel-card">
-              <strong style={{ fontSize: '0.94rem' }}>Practical Skill Evaluation (POST /api/field/evaluations)</strong>
-              <div className="fg-kv-grid">
-                <div className="fg-field">
-                  <label htmlFor="fld-cand">Candidate instructor</label>
-                  <select
-                    id="fld-cand"
-                    className="fg-select"
-                    value={selectedCandidateId}
-                    onChange={(e) => setSelectedCandidateId(e.target.value)}
-                  >
-                    {candidates.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.vehicleType})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="fg-field">
-                  <label htmlFor="fld-score">Road &amp; teaching score (/10)</label>
-                  <input
-                    id="fld-score"
-                    type="number"
-                    min="1"
-                    max="10"
-                    className="fg-input"
-                    value={evalScore}
-                    onChange={(e) => setEvalScore(Number(e.target.value) || 1)}
-                  />
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button type="button" className="btn-primary" onClick={() => handleEvaluate('PASS')}>
-                  Mark PASS &amp; Generate Login
-                </button>
-                <button type="button" className="fg-btn-outline" onClick={() => handleEvaluate('FAIL')}>
-                  Mark FAIL
-                </button>
-              </div>
-              {evalResult && (
-                <div className={`fg-panel-card ${evalResult.outcome === 'PASS' ? 'is-success' : 'is-danger'}`} style={{ fontSize: '0.84rem' }}>
-                  <strong>
-                    {evalResult.candidate}: {evalResult.outcome} ({evalResult.score}/10)
-                  </strong>
-                  {evalResult.outcome === 'PASS' ? (
-                    <span>
-                      Temp Login ID: <strong>{evalResult.tempId}</strong> · Temp Password:{' '}
-                      <strong>{evalResult.tempPass}</strong> (<code>mustChangePassword: true</code>,{' '}
-                      <code>profileComplete: false</code>).
-                    </span>
-                  ) : (
-                    <span>No instructor credentials generated.</span>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* =================== OFFICE_STAFF =================== */}
-          {authUser.role === 'OFFICE_STAFF' && activeTab === 'enquiries' && (
-            <div className="fg-panel-card">
-              <strong style={{ fontSize: '0.94rem' }}>Unified Enquiry CRM (Phone / Walk-in / WhatsApp)</strong>
-              {leads.map((l) => (
-                <div key={l.id} className="fg-row-between" style={{ fontSize: '0.86rem', paddingBottom: 10, borderBottom: '1px solid var(--color-border)' }}>
-                  <span>
-                    <strong>{l.name}</strong> · {l.source} · {l.vehicle}
-                  </span>
-                  {l.status === 'CONVERTED' ? (
-                    <span style={{ fontWeight: 800, color: '#166534' }}>CONVERTED</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="fg-skill-toggle-btn is-focus"
-                      onClick={() => {
-                        setLeads((prev) =>
-                          prev.map((x) => (x.id === l.id ? { ...x, status: 'CONVERTED' } : x))
-                        );
-                        onNotify(`Converted ${l.name} with zero re-entry.`);
-                      }}
-                    >
-                      Convert Trial →
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {authUser.role === 'OFFICE_STAFF' && activeTab === 'register' && (
-            <div className="fg-panel-card">
-              <strong style={{ fontSize: '0.94rem' }}>Dual-Track Registration (Track A: SELF · Track B: PARENT + CHILD)</strong>
-              <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--color-muted)' }}>
-                Launch the guided registration drawer to enroll adult learners or linked minor + paying parent accounts with once-only document collection.
-              </p>
-              <button
-                type="button"
-                className="btn-primary"
-                style={{ alignSelf: 'flex-start' }}
-                onClick={() => onOpenModal({ type: 'booking', mode: 'register' })}
-              >
-                <UserPlus size={16} /> Open Dual-Track Registration
-              </button>
-            </div>
-          )}
-
-          {authUser.role === 'OFFICE_STAFF' && activeTab === 'billing' && (
-            <InlineBillingPanel
-              allowOfflineEntry
-              onOpenGst={() => onOpenModal({ type: 'gst' })}
-              onNotify={onNotify}
-            />
-          )}
-
-          {authUser.role === 'OFFICE_STAFF' && activeTab === 'rto' && (
-            <InlineRtoDates />
-          )}
-
-          {/* =================== INSTRUCTOR =================== */}
-          {authUser.role === 'INSTRUCTOR' && (
-            <>
-              {!authUser.profileComplete && (
-                <form className="fg-panel-card fg-form" style={{ border: '2px solid var(--color-ink)' }} onSubmit={handleCompleteInstructorProfile}>
-                  <strong style={{ fontSize: '0.94rem' }}>First-Login Setup Required (profileComplete: false)</strong>
-                  <span style={{ fontSize: '0.82rem', color: 'var(--color-muted)' }}>
-                    Set your new password, preferred shift, and vehicle specialization to unlock your full profile.
-                  </span>
-                  <div className="fg-kv-grid">
-                    <div className="fg-field">
-                      <label htmlFor="ins-new-pw">New password</label>
-                      <input
-                        id="ins-new-pw"
-                        type="password"
-                        className="fg-input"
-                        required
-                        placeholder="Minimum 8 characters"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                      />
-                    </div>
-                    <div className="fg-field">
-                      <label htmlFor="ins-shift">Shift &amp; vehicle</label>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <select id="ins-shift" className="fg-select" value={shift} onChange={(e) => setShift(e.target.value)}>
-                          <option value="MORNING">MORNING</option>
-                          <option value="EVENING">EVENING</option>
-                        </select>
-                        <select aria-label="Vehicle specialization" className="fg-select" value={specialization} onChange={(e) => setSpecialization(e.target.value)}>
-                          <option value="CAR">CAR</option>
-                          <option value="SCOOTER">SCOOTER</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                  <button type="submit" className="fg-btn-dark" style={{ alignSelf: 'flex-start' }}>
-                    Complete First-Login Setup
-                  </button>
-                </form>
-              )}
-
-              {activeTab === 'schedule' && (
-                <div className="fg-panel-card">
-                  <div className="fg-row-between" style={{ flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: '0.94rem' }}>Today’s Assigned Schedule · {authUser.assignedVehicle || 'Car 4'}</strong>
-                    <button
-                      type="button"
-                      className="fg-btn-outline"
-                      onClick={() => onOpenModal({ type: 'breakdown', initialTab: 'breakdown' })}
-                    >
-                      <AlertTriangle size={15} /> Report Vehicle Breakdown
-                    </button>
-                  </div>
-                  {INSTRUCTOR_TODAY_SCHEDULE.map((sl) => (
-                    <div key={sl.id} className="fg-row-between" style={{ fontSize: '0.86rem', paddingBottom: 8, borderBottom: '1px solid var(--color-border)' }}>
-                      <div>
-                        <strong>{sl.time} · {sl.learner}</strong>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--color-muted)' }}>
-                          {sl.lesson} · Pick-up: {sl.pickup}
-                        </div>
-                      </div>
-                      <span style={{ fontWeight: 800, fontSize: '0.7rem', padding: '4px 10px', borderRadius: 999, background: sl.status === 'COMPLETED' ? '#dcfce7' : '#FFD200', color: sl.status === 'COMPLETED' ? '#166534' : '#0A111F' }}>
-                        {sl.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {activeTab === 'skills' && (
-                <div className="fg-panel-card">
-                  <strong style={{ fontSize: '0.94rem' }}>Interactive Post-Lesson Skill Logger</strong>
-                  <span style={{ fontSize: '0.82rem', color: 'var(--color-muted)' }}>
-                    Tap a rating to update shared progress for the learner and paying parent.
-                  </span>
-                  {skills.map((s, idx) => (
-                    <div key={s.name} className="fg-row-between" style={{ fontSize: '0.88rem' }}>
-                      <span>{s.name}</span>
+                <form className="fg-w-form" onSubmit={handleCreateStaff}>
+                  <div className="fg-w-field">
+                    <label>Staff Type</label>
+                    <div className="fg-role-segment">
                       <button
                         type="button"
-                        className={`fg-skill-toggle-btn ${s.status === 'Strong' ? 'is-ready' : 'is-focus'}`}
-                        onClick={() => toggleSkill(idx)}
+                        className={`fg-role-opt ${staffForm.role === 'FLEET_STAFF' ? 'is-selected' : ''}`}
+                        onClick={() => setStaffForm({ ...staffForm, role: 'FLEET_STAFF' })}
                       >
-                        {s.status}
+                        <strong>Vehicle Manager</strong>
+                        <span>Vehicles, logs, breakdowns &amp; fines</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`fg-role-opt ${staffForm.role === 'OFFICE_STAFF' ? 'is-selected' : ''}`}
+                        onClick={() => setStaffForm({ ...staffForm, role: 'OFFICE_STAFF' })}
+                      >
+                        <strong>Instructor &amp; Profiles</strong>
+                        <span>Instructors, CRM, RTO &amp; fees</span>
                       </button>
                     </div>
-                  ))}
-                </div>
-              )}
+                  </div>
 
-              {activeTab === 'payout' && (
-                <div className="fg-kv-grid">
-                  <div className="fg-kv-box">
-                    <span className="fg-kv-label">Verified Hours Taught (MTD)</span>
-                    <span className="fg-kv-val">94.5 hrs</span>
+                  <div className="fg-grid-2">
+                    <div className="fg-w-field">
+                      <label htmlFor="sf-name">Full Name</label>
+                      <input id="sf-name" className="fg-w-input" placeholder="e.g. Rajesh Kulkarni" value={staffForm.fullName} onChange={(e) => setStaffForm({ ...staffForm, fullName: e.target.value })} required />
+                    </div>
+                    <div className="fg-w-field">
+                      <label htmlFor="sf-phone">Phone</label>
+                      <input id="sf-phone" className="fg-w-input" placeholder="+91 98220 00000" value={staffForm.phone} onChange={(e) => setStaffForm({ ...staffForm, phone: e.target.value })} required />
+                    </div>
                   </div>
-                  <div className="fg-kv-box">
-                    <span className="fg-kv-label">Projected Payout</span>
-                    <span className="fg-kv-val">₹33,075</span>
+
+                  <div className="fg-grid-2">
+                    <div className="fg-w-field">
+                      <label htmlFor="sf-email">Email</label>
+                      <input id="sf-email" type="email" className="fg-w-input" placeholder="staff@firstgear.in" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} required />
+                    </div>
+                    <div className="fg-w-field">
+                      <label htmlFor="sf-pass">Temporary Password</label>
+                      <PasswordInput id="sf-pass" className="fg-w-input" placeholder="Auto-generated if blank" value={staffForm.password} onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })} />
+                    </div>
+                  </div>
+
+                  <div style={{ paddingTop: 4 }}>
+                    <button type="submit" className="fg-w-btn" disabled={staffSubmitting}>
+                      <UserPlus size={15} />
+                      {staffSubmitting ? 'Creating...' : 'Create Staff Account'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div className="fg-card">
+                <div className="fg-card-head">
+                  <div>
+                    <h2 className="fg-card-title">Staff Permissions</h2>
+                    <p className="fg-card-desc">Strict role isolation enforced by the API Gateway.</p>
                   </div>
                 </div>
-              )}
-            </>
+
+                <div className="fg-access-item">
+                  <strong>Vehicle Manager (FLEET_STAFF)</strong>
+                  <ul>
+                    <li>Add/update cars &amp; scooters, fuel &amp; service logs</li>
+                    <li>Report breakdowns &amp; trace traffic fines</li>
+                    <li>Blocked from billing, profits &amp; audit logs</li>
+                  </ul>
+                </div>
+
+                <div className="fg-access-item">
+                  <strong>Instructor &amp; Profiles (OFFICE_STAFF)</strong>
+                  <ul>
+                    <li>Evaluate candidates &amp; manage instructor profiles</li>
+                    <li>Manage enquiries, user signups, RTO &amp; offline fees</li>
+                    <li>Blocked from profit analytics &amp; audit logs</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
           )}
 
-          {/* =================== PARENT / CHILD / SELF =================== */}
-          {(authUser.role === 'PARENT' || authUser.role === 'CHILD' || authUser.role === 'SELF') && activeTab === 'schedule' && (
+          {/* ================= ADMIN: AUDIT LOGS ================= */}
+          {effectiveTab === 'audits' && (
+            <div className="fg-card">
+              <div className="fg-card-head">
+                <div>
+                  <h2 className="fg-card-title">Immutable Audit Trail</h2>
+                  <p className="fg-card-desc">Append-only record of system events protected by database triggers.</p>
+                </div>
+                <span className="fg-badge">{audits.length} events</span>
+              </div>
+
+              {audits.length === 0 ? (
+                <EmptyState
+                  icon={FileText}
+                  title="No audit events recorded"
+                  description="Once PostgreSQL is connected and actions happen across services, they will appear here automatically."
+                />
+              ) : (
+                <div className="fg-table-wrap">
+                  <table className="fg-table">
+                    <thead>
+                      <tr><th>Time</th><th>Event</th><th>Service</th><th>Actor</th></tr>
+                    </thead>
+                    <tbody>
+                      {audits.map((a) => (
+                        <tr key={a.id}>
+                          <td>{new Date(a.occurred_at).toLocaleString()}</td>
+                          <td><code>{a.event_type}</code></td>
+                          <td><span className="fg-badge">{a.source_service}</span></td>
+                          <td>{a.actor_id || 'SYSTEM'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= ADMIN & INSTRUCTOR: PAYROLL / PAYOUT ================= */}
+          {(effectiveTab === 'payroll' || effectiveTab === 'payout') && (
+            <div className="fg-card">
+              <div className="fg-card-head">
+                <div>
+                  <h2 className="fg-card-title">{effectiveTab === 'payroll' ? 'Instructor Payroll' : 'My Payouts'}</h2>
+                  <p className="fg-card-desc">Calculated from verified completed teaching hours.</p>
+                </div>
+              </div>
+
+              {payouts.length === 0 ? (
+                <EmptyState
+                  icon={Wallet}
+                  title="No payouts generated yet"
+                  description="Instructor payouts appear here once lessons are completed and payroll periods are generated."
+                />
+              ) : (
+                <div className="fg-table-wrap">
+                  <table className="fg-table">
+                    <thead>
+                      <tr><th>Instructor</th><th>Hours</th><th>Amount</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                      {payouts.map((p) => (
+                        <tr key={p.id}>
+                          <td><strong>{p.instructorId}</strong></td>
+                          <td>{p.hoursTaught ?? '—'}</td>
+                          <td>{formatInr(p.amountInr)}</td>
+                          <td><span className={`fg-badge ${p.status === 'PAID' ? 'is-ok' : 'is-warn'}`}>{p.status}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= ADMIN & FLEET_STAFF: FLEET ================= */}
+          {effectiveTab === 'fleet' && (
             <>
-              <div className="fg-panel-card is-dark">
-                <div className="fg-row-between" style={{ flexWrap: 'wrap' }}>
-                  <strong style={{ fontSize: '1rem' }}>
-                    {authUser.role === 'PARENT' ? `${authUser.linkedChildName} · ` : ''}Car + Licence · Lesson 12 of 20
-                  </strong>
-                  <span style={{ background: '#FFD200', color: '#0A111F', fontSize: '0.72rem', fontWeight: 800, padding: '4px 10px', borderRadius: 999 }}>
-                    8 remaining
-                  </span>
+              <div className="fg-card">
+                <div className="fg-card-head">
+                  <div>
+                    <h2 className="fg-card-title">Add Vehicle</h2>
+                    <p className="fg-card-desc">Register a dual-control car or scooter into the fleet schema.</p>
+                  </div>
                 </div>
-                <div className="fg-phone-progress-track" aria-hidden="true">
-                  <div className="fg-phone-progress-fill" style={{ width: '60%' }} />
+                <form className="fg-grid-4" onSubmit={handleAddVehicle}>
+                  <div className="fg-w-field">
+                    <label>Vehicle ID</label>
+                    <input className="fg-w-input" placeholder="CAR-01" value={vehicleForm.vehicleId} onChange={(e) => setVehicleForm({ ...vehicleForm, vehicleId: e.target.value })} required />
+                  </div>
+                  <div className="fg-w-field">
+                    <label>Reg. No</label>
+                    <input className="fg-w-input" placeholder="MH-12-FG-1001" value={vehicleForm.registrationNo} onChange={(e) => setVehicleForm({ ...vehicleForm, registrationNo: e.target.value })} required />
+                  </div>
+                  <div className="fg-w-field">
+                    <label>Model / Label</label>
+                    <input className="fg-w-input" placeholder="Swift Dual-Control" value={vehicleForm.label} onChange={(e) => setVehicleForm({ ...vehicleForm, label: e.target.value })} required />
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <select className="fg-w-input" value={vehicleForm.vehicleType} onChange={(e) => setVehicleForm({ ...vehicleForm, vehicleType: e.target.value })}>
+                      <option value="CAR">Car</option>
+                      <option value="SCOOTER">Scooter</option>
+                    </select>
+                    <button type="submit" className="fg-w-btn"><Plus size={15} /> Add</button>
+                  </div>
+                </form>
+              </div>
+
+              <div className="fg-card">
+                <div className="fg-card-head">
+                  <div>
+                    <h2 className="fg-card-title">Fleet Vehicles</h2>
+                    <p className="fg-card-desc">Live vehicle status, breakdowns, and running costs.</p>
+                  </div>
+                  <span className="fg-badge">{vehicles.length} vehicles</span>
                 </div>
-                {authUser.role !== 'CHILD' && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, fontSize: '0.82rem' }}>
-                    <label style={{ color: 'rgba(255,255,255,0.88)' }}>
-                      3-hour cancellation simulator (hours ahead):
-                      <input
-                        type="number"
-                        min="0"
-                        max="24"
-                        value={cancelHours}
-                        onChange={(e) => setCancelHours(Number(e.target.value) || 0)}
-                        style={{ width: 64, marginLeft: 8, padding: '4px 8px', borderRadius: 6, border: 'none', color: '#0A111F' }}
-                      />
-                    </label>
-                    <span style={{ background: cancelHours < 3 ? '#fee2e2' : '#dcfce7', color: cancelHours < 3 ? '#991b1b' : '#166534', fontWeight: 800, padding: '4px 10px', borderRadius: 999 }}>
-                      {cancelHours < 3 ? 'LATE_CANCEL (-1 lesson)' : 'Free reschedule'}
-                    </span>
+                {vehicles.length === 0 ? (
+                  <EmptyState icon={Car} title="No vehicles registered" description="Add your first car or scooter above to start tracking fleet costs and breakdowns." />
+                ) : (
+                  <div className="fg-table-wrap">
+                    <table className="fg-table">
+                      <thead>
+                        <tr><th>Vehicle</th><th>Reg No</th><th>Type</th><th>Status</th><th>Breakdowns</th><th>Cost</th><th></th></tr>
+                      </thead>
+                      <tbody>
+                        {vehicles.map((v) => (
+                          <tr key={v.vehicle_id}>
+                            <td><strong>{v.vehicle_id}</strong> — {v.label}</td>
+                            <td>{v.registration_no}</td>
+                            <td>{v.vehicle_type}</td>
+                            <td><span className={`fg-badge ${v.status === 'AVAILABLE' ? 'is-ok' : 'is-bad'}`}>{v.status}</span></td>
+                            <td>{v.breakdown_count}</td>
+                            <td>{formatInr(v.total_running_cost_inr)}</td>
+                            <td style={{ textAlign: 'right' }}>
+                              <button type="button" className="fg-w-btn is-danger" onClick={() => handleBreakdown(v.vehicle_id)}>Breakdown</button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </div>
+            </>
+          )}
 
-              <div className="fg-panel-card">
-                <div className="fg-row-between" style={{ flexWrap: 'wrap' }}>
-                  <strong style={{ fontSize: '0.94rem' }}>Upcoming Scheduled Lessons</strong>
-                  {authUser.role !== 'CHILD' && (
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      onClick={() => onOpenModal({ type: 'booking', mode: 'extraLesson' })}
-                    >
-                      Book Extra Lesson (₹450)
-                    </button>
-                  )}
+          {/* ================= FLEET ALERTS ================= */}
+          {effectiveTab === 'alerts' && (
+            <div className="fg-card">
+              <div className="fg-card-head">
+                <h2 className="fg-card-title">Expiry &amp; Repeat-Breakdown Alerts</h2>
+              </div>
+              {alerts.length === 0 ? (
+                <EmptyState icon={AlertTriangle} title="All vehicles clear" description="No upcoming insurance/PUC expiries, overdue services, or repeat breakdowns." />
+              ) : (
+                <div className="fg-table-wrap">
+                  <table className="fg-table">
+                    <thead><tr><th>Vehicle</th><th>Alerts</th></tr></thead>
+                    <tbody>
+                      {alerts.map((a) => (
+                        <tr key={a.vehicleId}>
+                          <td><strong>{a.vehicleId}</strong> — {a.label}</td>
+                          <td>{a.alerts.map((x) => x.message).join(' • ')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                {LEARNER_UPCOMING_SLOTS.map((s) => (
-                  <div key={s.id} className="fg-row-between" style={{ fontSize: '0.86rem', paddingBottom: 8, borderBottom: '1px solid var(--color-border)' }}>
-                    <div>
-                      <strong>{s.date} · {s.time}</strong>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--color-muted)' }}>
-                        {s.instructor} · {s.vehicle} · {s.pickup}
-                      </div>
-                    </div>
-                    <span style={{ fontWeight: 800, fontSize: '0.7rem', padding: '4px 10px', borderRadius: 999, background: 'var(--color-surface)', color: 'var(--color-ink)' }}>
-                      {s.type}
-                    </span>
+              )}
+            </div>
+          )}
+
+          {/* ================= TRAFFIC FINE TRACE ================= */}
+          {effectiveTab === 'fines' && (
+            <div className="fg-card">
+              <div className="fg-card-head">
+                <div>
+                  <h2 className="fg-card-title">Traffic Fine Attribution</h2>
+                  <p className="fg-card-desc">Match a fine timestamp against lesson slots to identify the driver on duty.</p>
+                </div>
+              </div>
+              <form className="fg-grid-4" onSubmit={handleTraceFine}>
+                <div className="fg-w-field">
+                  <label>Vehicle ID</label>
+                  <input className="fg-w-input" placeholder="CAR-07" value={fineQuery.vehicleId} onChange={(e) => setFineQuery({ ...fineQuery, vehicleId: e.target.value })} required />
+                </div>
+                <div className="fg-w-field" style={{ gridColumn: 'span 2' }}>
+                  <label>Timestamp (ISO 8601)</label>
+                  <input className="fg-w-input" placeholder="2026-12-26T07:15:00+05:30" value={fineQuery.timestamp} onChange={(e) => setFineQuery({ ...fineQuery, timestamp: e.target.value })} required />
+                </div>
+                <button type="submit" className="fg-w-btn">Trace Driver</button>
+              </form>
+              {fineResult && (
+                <div className="fg-notice" style={{ marginTop: 14 }}>
+                  {fineResult.matched
+                    ? `Matched: ${fineResult.driverRecord.instructorName} with learner ${fineResult.driverRecord.learnerName}`
+                    : 'No active lesson slot matched that vehicle and timestamp.'}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= INSTRUCTOR PROFILES ================= */}
+          {effectiveTab === 'instructors' && (
+            <div className="fg-card">
+              <div className="fg-card-head">
+                <h2 className="fg-card-title">Instructors</h2>
+                <span className="fg-badge">{instructors.length} total</span>
+              </div>
+              {instructors.length === 0 ? (
+                <EmptyState icon={Users} title="No instructors yet" description="Instructor profiles appear here after passing evaluation and completing onboarding." />
+              ) : (
+                <div className="fg-table-wrap">
+                  <table className="fg-table">
+                    <thead><tr><th>Instructor</th><th>Specialization</th><th>Gender</th><th>Shift</th></tr></thead>
+                    <tbody>
+                      {instructors.map((i) => (
+                        <tr key={i.instructor_id}>
+                          <td><strong>{i.instructor_name}</strong> ({i.instructor_id})</td>
+                          <td>{i.vehicle_specialization}</td>
+                          <td>{i.gender}</td>
+                          <td>{i.shift_start}–{i.shift_end}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================= CANDIDATE EVALUATIONS ================= */}
+          {effectiveTab === 'evaluate' && (
+            <div className="fg-card" style={{ maxWidth: 640 }}>
+              <div className="fg-card-head">
+                <div>
+                  <h2 className="fg-card-title">Evaluate Instructor Candidate</h2>
+                  <p className="fg-card-desc">Marking PASS triggers automatic instructor account provisioning.</p>
+                </div>
+              </div>
+              <form className="fg-w-form" onSubmit={handleEvaluateCandidate}>
+                <div className="fg-grid-2">
+                  <div className="fg-w-field"><label>Candidate Name</label><input className="fg-w-input" value={evalForm.candidateName} onChange={(e) => setEvalForm({ ...evalForm, candidateName: e.target.value })} required /></div>
+                  <div className="fg-w-field"><label>Phone</label><input className="fg-w-input" value={evalForm.candidatePhone} onChange={(e) => setEvalForm({ ...evalForm, candidatePhone: e.target.value })} required /></div>
+                </div>
+                <div className="fg-grid-2">
+                  <div className="fg-w-field"><label>Score (0–100)</label><input type="number" className="fg-w-input" value={evalForm.score} onChange={(e) => setEvalForm({ ...evalForm, score: Number(e.target.value) })} /></div>
+                  <div className="fg-w-field">
+                    <label>Outcome</label>
+                    <select className="fg-w-input" value={evalForm.result} onChange={(e) => setEvalForm({ ...evalForm, result: e.target.value })}>
+                      <option value="PASS">PASS</option>
+                      <option value="FAIL">FAIL</option>
+                    </select>
                   </div>
-                ))}
+                </div>
+                <div><button type="submit" className="fg-w-btn">Save Evaluation</button></div>
+              </form>
+            </div>
+          )}
+
+          {/* ================= ENQUIRIES & CRM ================= */}
+          {effectiveTab === 'enquiries' && (
+            <>
+              <div className="fg-card">
+                <div className="fg-card-head"><h2 className="fg-card-title">Log Enquiry</h2></div>
+                <form className="fg-grid-4" onSubmit={handleAddLead}>
+                  <div className="fg-w-field"><label>Name</label><input className="fg-w-input" value={leadForm.fullName} onChange={(e) => setLeadForm({ ...leadForm, fullName: e.target.value })} required /></div>
+                  <div className="fg-w-field"><label>Phone</label><input className="fg-w-input" value={leadForm.phone} onChange={(e) => setLeadForm({ ...leadForm, phone: e.target.value })} required /></div>
+                  <div className="fg-w-field">
+                    <label>Course</label>
+                    <select className="fg-w-input" value={leadForm.courseType} onChange={(e) => setLeadForm({ ...leadForm, courseType: e.target.value })}>
+                      <option value="TWO_WHEELER">Two-Wheeler</option>
+                      <option value="CAR_LEARNER">Car Learner</option>
+                      <option value="CAR_PLUS_LICENCE">Car + Licence</option>
+                      <option value="REFRESHER">Refresher</option>
+                    </select>
+                  </div>
+                  <button type="submit" className="fg-w-btn"><Plus size={15} /> Save Lead</button>
+                </form>
+              </div>
+              <div className="fg-card">
+                <div className="fg-card-head"><h2 className="fg-card-title">Enquiries</h2></div>
+                {leads.length === 0 ? (
+                  <EmptyState icon={Users} title="No enquiries yet" description="Log a walk-in, phone, or WhatsApp lead above." />
+                ) : (
+                  <div className="fg-table-wrap">
+                    <table className="fg-table">
+                      <thead><tr><th>Name</th><th>Phone</th><th>Status</th></tr></thead>
+                      <tbody>
+                        {leads.map((l) => (
+                          <tr key={l.id || l.phone}>
+                            <td><strong>{l.full_name || l.fullName}</strong></td>
+                            <td>{l.phone}</td>
+                            <td><span className="fg-badge">{l.status || 'NEW'}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </>
           )}
 
-          {(authUser.role === 'PARENT' || authUser.role === 'CHILD' || authUser.role === 'SELF') && activeTab === 'progress' && (
-            <div className="fg-panel-card">
-              <strong style={{ fontSize: '0.94rem' }}>Shared Skill Progress</strong>
-              {skills.map((s) => (
-                <div key={s.name} className="fg-row-between" style={{ fontSize: '0.88rem' }}>
-                  <span>{s.name}</span>
-                  <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '4px 10px', borderRadius: 999, background: s.status === 'Strong' ? '#dcfce7' : '#FFD200', color: s.status === 'Strong' ? '#166534' : '#0A111F' }}>
-                    {s.status}
-                  </span>
+          {/* ================= SCHEDULE / SKILLS ================= */}
+          {(effectiveTab === 'schedule' || effectiveTab === 'skills') && (
+            <div className="fg-card">
+              <div className="fg-card-head"><h2 className="fg-card-title">Lesson Schedule</h2></div>
+              {slots.length === 0 ? (
+                <EmptyState icon={Calendar} title="No lessons scheduled" description="Booked lesson slots will appear here in chronological order." />
+              ) : (
+                <div className="fg-table-wrap">
+                  <table className="fg-table">
+                    <thead><tr><th>Date &amp; Time</th><th>Learner</th><th>Instructor</th><th>Vehicle</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                      {slots.map((s) => (
+                        <tr key={s.id}>
+                          <td><strong>{s.slot_date}</strong> • {s.start_time}–{s.end_time}</td>
+                          <td>{s.learner_name}</td>
+                          <td>{s.instructor_name}</td>
+                          <td>{s.vehicle_id}</td>
+                          <td><span className={`fg-badge ${s.status === 'COMPLETED' ? 'is-ok' : 'is-warn'}`}>{s.status}</span></td>
+                          <td style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                            {['ADMIN', 'INSTRUCTOR'].includes(authUser.role) && s.status === 'SCHEDULED' && (
+                              <button type="button" className="fg-w-btn is-secondary" onClick={() => completeSlot(s.id, 'Completed').then(loadTabData)}>Done</button>
+                            )}
+                            {['ADMIN', 'OFFICE_STAFF', 'PARENT', 'SELF'].includes(authUser.role) && s.status === 'SCHEDULED' && (
+                              <button type="button" className="fg-w-btn is-danger" onClick={() => cancelSlot(s.id, 'Cancelled').then(loadTabData)}>Cancel</button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              ))}
+              )}
             </div>
           )}
 
-          {(authUser.role === 'CHILD' || authUser.role === 'SELF') && activeTab === 'mockTest' && (
-            <InlineMockTest />
+          {/* ================= PROGRESS / CHILD ANALYTICS ================= */}
+          {effectiveTab === 'progress' && (
+            <div className="fg-card">
+              <div className="fg-card-head"><h2 className="fg-card-title">Skill Progress &amp; Analytics</h2></div>
+              {!progress || progress.totalLessonsLogged === 0 ? (
+                <EmptyState icon={TrendingUp} title="No lesson progress yet" description="Ratings from instructors after each lesson will appear here." />
+              ) : (
+                <div className="fg-table-wrap">
+                  <table className="fg-table">
+                    <thead><tr><th>Skill</th><th>Latest Rating</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {progress.skillSummary?.map((s) => (
+                        <tr key={s.skill}>
+                          <td><strong>{s.skill.replace(/_/g, ' ')}</strong></td>
+                          <td>{s.latestRating}/5</td>
+                          <td><span className={`fg-badge ${s.status === 'CONFIDENT' ? 'is-ok' : s.status === 'NEEDS_WORK' ? 'is-bad' : 'is-warn'}`}>{s.status}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           )}
 
-          {(authUser.role === 'PARENT' || authUser.role === 'CHILD' || authUser.role === 'SELF') && activeTab === 'rto' && (
-            <InlineRtoDates readOnly={authUser.role === 'CHILD'} />
+          {/* ================= MOCK TEST ================= */}
+          {effectiveTab === 'mockTest' && (
+            <div className="fg-card">
+              <div className="fg-card-head"><h2 className="fg-card-title">LL Practice Mock Test</h2></div>
+              {quizQuestions.length === 0 ? (
+                <EmptyState icon={Award} title="No questions loaded" description="Once mock test questions are added in PostgreSQL, practice quizzes appear here." />
+              ) : (
+                <div className="fg-w-form">
+                  {quizQuestions.map((q, idx) => (
+                    <div key={q.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <strong>{idx + 1}. {q.question_text}</strong>
+                      {q.options.map((opt, oIdx) => (
+                        <button key={opt} type="button" className={`fg-w-quiz-opt ${quizAnswers[q.id] === oIdx ? 'is-selected' : ''}`} onClick={() => setQuizAnswers((p) => ({ ...p, [q.id]: oIdx }))}>
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                  <div><button type="button" className="fg-w-btn" onClick={handleSubmitQuiz}>Submit Mock Test</button></div>
+                  {quizResult && <div className="fg-notice">Score: <strong>{quizResult.attempt.score_percent}%</strong> • Readiness: <strong>{quizResult.readiness.status}</strong></div>}
+                </div>
+              )}
+            </div>
           )}
 
-          {(authUser.role === 'PARENT' || authUser.role === 'SELF') && activeTab === 'billing' && (
-            <InlineBillingPanel
-              onOpenGst={() => onOpenModal({ type: 'gst' })}
-              onNotify={onNotify}
-            />
+          {/* ================= RTO PIPELINE ================= */}
+          {effectiveTab === 'rto' && (
+            <div className="fg-card">
+              <div className="fg-card-head"><h2 className="fg-card-title">RTO Pipeline</h2></div>
+              {rtoApps.length === 0 ? (
+                <EmptyState icon={ShieldCheck} title="No RTO applications" description="Learner Licence (30-day wait & 6-month expiry) trackers will appear here." />
+              ) : (
+                <div className="fg-table-wrap">
+                  <table className="fg-table">
+                    <thead><tr><th>Learner</th><th>Stage</th><th>LL Issued</th><th>Min Test (+30d)</th><th>Expiry (+6m)</th><th></th></tr></thead>
+                    <tbody>
+                      {rtoApps.map((a) => (
+                        <tr key={a.id}>
+                          <td><strong>{a.learner_name}</strong></td>
+                          <td><span className="fg-badge">{a.stage}</span></td>
+                          <td>{a.ll_issued_date || 'Pending'}</td>
+                          <td>{a.earliest_test_date || '—'}</td>
+                          <td>{a.ll_expiry_date || '—'}</td>
+                          <td style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                            {['ADMIN', 'OFFICE_STAFF'].includes(authUser.role) && (
+                              <>
+                                <button type="button" className="fg-w-btn is-secondary" onClick={() => updateRtoApplication(a.id, { testResult: 'PASS' }).then(loadTabData)}>Pass</button>
+                                <button type="button" className="fg-w-btn is-danger" onClick={() => updateRtoApplication(a.id, { testResult: 'FAIL' }).then(loadTabData)}>Fail</button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           )}
-        </div>
-      </section>
+
+          {/* ================= BILLING & PAYMENTS (NEVER shown to CHILD or FLEET_STAFF) ================= */}
+          {effectiveTab === 'billing' && (
+            <div className="fg-split-2">
+              <div className="fg-card">
+                <div className="fg-card-head"><h2 className="fg-card-title">Invoices &amp; Payments</h2></div>
+                {invoices.length === 0 ? (
+                  <EmptyState icon={IndianRupee} title="No invoices yet" description="Course invoices and GST receipts will appear here." />
+                ) : (
+                  <div className="fg-table-wrap">
+                    <table className="fg-table">
+                      <thead><tr><th>Invoice</th><th>Status</th><th>Due</th><th></th></tr></thead>
+                      <tbody>
+                        {invoices.map((inv) => (
+                          <tr key={inv.id}>
+                            <td><strong>{inv.invoiceNumber}</strong></td>
+                            <td><span className={`fg-badge ${inv.status === 'PAID' ? 'is-ok' : 'is-warn'}`}>{inv.status}</span></td>
+                            <td>{formatInr(inv.balanceDueInr)}</td>
+                            <td style={{ textAlign: 'right' }}>
+                              {inv.balanceDueInr > 0 && (
+                                <button type="button" className="fg-w-btn is-secondary" onClick={() => recordOfflinePayment({ invoiceId: inv.id, method: 'UPI', amountInr: inv.balanceDueInr }).then(loadTabData)}>
+                                  Pay Now
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+              <div className="fg-card">
+                <div className="fg-card-head"><h2 className="fg-card-title">Course Packages</h2></div>
+                {packages.length === 0 ? (
+                  <EmptyState icon={FileText} title="No packages configured" description="Billing packages will appear once added." />
+                ) : (
+                  <div className="fg-table-wrap">
+                    <table className="fg-table">
+                      <tbody>
+                        {packages.map((p) => (
+                          <tr key={p.code}>
+                            <td><strong>{p.name}</strong></td>
+                            <td style={{ textAlign: 'right' }}>{formatInr(p.totalInr)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

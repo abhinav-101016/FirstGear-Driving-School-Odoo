@@ -1,0 +1,242 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: firstgear-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-firstgear}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-firstgear_dev_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-firstgear_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-firstgear} -d ${POSTGRES_DB:-firstgear_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: firstgear-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # One-shot clean DB initialization (creates all 7 schemas with ZERO mock data)
+  db-init:
+    image: node:20-alpine
+    container_name: firstgear-db-init
+    depends_on:
+      postgres:
+        condition: service_healthy
+    working_dir: /workspace/db
+    volumes:
+      - ./:/workspace
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-firstgear}:${POSTGRES_PASSWORD:-firstgear_dev_pass}@postgres:5432/${POSTGRES_DB:-firstgear_db}
+    command: sh -c "npm install --silent && node init-all.js --reset"
+    restart: "no"
+
+  auth-service:
+    build:
+      context: ./services/firstgear-auth-rbac
+    container_name: firstgear-auth-service
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      USE_POSTGRES: "true"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-firstgear}:${POSTGRES_PASSWORD:-firstgear_dev_pass}@postgres:5432/${POSTGRES_DB:-firstgear_db}
+      USE_REDIS: "true"
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-firstgear-unified-dev-jwt-secret-min-32-chars-2026}
+      JWT_ISSUER: firstgear-auth
+      JWT_AUDIENCE: firstgear-api
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@firstgear.in}
+      SEED_ADMIN_PHONE: ${SEED_ADMIN_PHONE:-+919800000001}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-FirstGear Admin}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@FirstGear2026!}
+    ports:
+      - "3000:3000"
+    command: sh -c "npm run seed && npm start"
+
+  onboarding-service:
+    build:
+      context: ./services/onboarding
+    container_name: firstgear-onboarding-service
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      PORT: 3002
+      DATABASE_URL: postgresql://${POSTGRES_USER:-firstgear}:${POSTGRES_PASSWORD:-firstgear_dev_pass}@postgres:5432/${POSTGRES_DB:-firstgear_db}
+      REDIS_ENABLED: "true"
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-firstgear-unified-dev-jwt-secret-min-32-chars-2026}
+      JWT_ISSUER: firstgear-auth
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "3002:3002"
+
+  scheduling-service:
+    build:
+      context: ./services/scheduling
+    container_name: firstgear-scheduling-service
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      PORT: 4003
+      DATABASE_URL: postgresql://${POSTGRES_USER:-firstgear}:${POSTGRES_PASSWORD:-firstgear_dev_pass}@postgres:5432/${POSTGRES_DB:-firstgear_db}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-firstgear-unified-dev-jwt-secret-min-32-chars-2026}
+      JWT_ISSUER: firstgear-auth
+      JWT_AUDIENCE: firstgear-api
+      ALLOW_DEV_AUTH: "false"
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "4003:4003"
+
+  billing-service:
+    build:
+      context: ./services/billing
+    container_name: firstgear-billing-service
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      PORT: 3004
+      USE_POSTGRES: "true"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-firstgear}:${POSTGRES_PASSWORD:-firstgear_dev_pass}@postgres:5432/${POSTGRES_DB:-firstgear_db}
+      USE_REDIS: "true"
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-firstgear-unified-dev-jwt-secret-min-32-chars-2026}
+      JWT_ISSUER: firstgear-auth
+      JWT_AUDIENCE: firstgear-api
+    ports:
+      - "3004:3004"
+
+  fleet-service:
+    build:
+      context: ./services/fleet-rto
+    container_name: firstgear-fleet-service
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      PORT: 4005
+      DATABASE_URL: postgresql://${POSTGRES_USER:-firstgear}:${POSTGRES_PASSWORD:-firstgear_dev_pass}@postgres:5432/${POSTGRES_DB:-firstgear_db}
+      SCHEDULING_SERVICE_URL: http://scheduling-service:4003
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-firstgear-unified-dev-jwt-secret-min-32-chars-2026}
+      JWT_ISSUER: firstgear-auth
+      JWT_AUDIENCE: firstgear-api
+      ALLOW_DEV_AUTH: "false"
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "4005:4005"
+
+  audit-service:
+    build:
+      context: ./services/audit
+    container_name: firstgear-audit-service
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      PORT: 4006
+      DATABASE_URL: postgresql://${POSTGRES_USER:-firstgear}:${POSTGRES_PASSWORD:-firstgear_dev_pass}@postgres:5432/${POSTGRES_DB:-firstgear_db}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-firstgear-unified-dev-jwt-secret-min-32-chars-2026}
+      JWT_ISSUER: firstgear-auth
+      JWT_AUDIENCE: firstgear-api
+      ALLOW_DEV_AUTH: "false"
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "4006:4006"
+
+  notification-service:
+    build:
+      context: ./services/notifications
+    container_name: firstgear-notification-service
+    restart: unless-stopped
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      PORT: 4007
+      DATABASE_URL: postgresql://${POSTGRES_USER:-firstgear}:${POSTGRES_PASSWORD:-firstgear_dev_pass}@postgres:5432/${POSTGRES_DB:-firstgear_db}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-firstgear-unified-dev-jwt-secret-min-32-chars-2026}
+      JWT_ISSUER: firstgear-auth
+      JWT_AUDIENCE: firstgear-api
+      ALLOW_DEV_AUTH: "false"
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "4007:4007"
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    container_name: firstgear-api-gateway
+    restart: unless-stopped
+    depends_on:
+      - auth-service
+      - onboarding-service
+      - scheduling-service
+      - billing-service
+      - fleet-service
+      - audit-service
+      - notification-service
+    environment:
+      NODE_ENV: development
+      PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:-firstgear-unified-dev-jwt-secret-min-32-chars-2026}
+      JWT_ISSUER: firstgear-auth
+      JWT_AUDIENCE: firstgear-api
+      AUTH_SERVICE_URL: http://auth-service:3000
+      ONBOARDING_SERVICE_URL: http://onboarding-service:3002
+      SCHEDULING_SERVICE_URL: http://scheduling-service:4003
+      BILLING_SERVICE_URL: http://billing-service:3004
+      FLEET_SERVICE_URL: http://fleet-service:4005
+      AUDIT_SERVICE_URL: http://audit-service:4006
+      NOTIFICATION_SERVICE_URL: http://notification-service:4007
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ../frontend
+    container_name: firstgear-frontend
+    restart: unless-stopped
+    depends_on:
+      - api-gateway
+    environment:
+      VITE_API_BASE: http://localhost:8080
+    ports:
+      - "5173:5173"
+
+volumes:
+  pgdata:

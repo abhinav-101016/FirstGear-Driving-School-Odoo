@@ -13,8 +13,6 @@ const SERVICE_CARDS = {
       title: 'Car Learner',
       metric: '₹7,500 · 20 × 45 min lessons',
       summary: 'Dual-control car training with home pick-up, theory classes, and 4 simulator sessions.',
-      cta: 'Explore Car Learner',
-      toast: 'car learner',
     },
     {
       id: 'car-plus-licence',
@@ -23,8 +21,6 @@ const SERVICE_CARDS = {
       title: 'Car + Licence',
       metric: '₹10,500 · ₹1,500 govt fee at 0% GST',
       summary: 'Everything in Car Learner plus licence paperwork, RTO booking, and your practised car on test day.',
-      cta: 'Explore Car + Licence',
-      toast: 'car + licence',
       graphic: {
         badge: 'RTO Pipeline Included',
         heading: 'Practised car\non test day.',
@@ -41,8 +37,6 @@ const SERVICE_CARDS = {
       title: 'Scooter & Refresher',
       metric: '₹3,500 scooter · ₹700 refresher',
       summary: '10 scooter rides with road signs class, or 60-minute confidence sessions for licence holders.',
-      cta: 'View scooter & refreshers',
-      toast: 'two-wheeler',
     },
   ],
   corporate: [
@@ -56,8 +50,6 @@ const SERVICE_CARDS = {
       title: 'Defensive Car Assessments',
       metric: '₹700 · 60 min structured check',
       summary: 'Standardised city driving checks covering clutch control, hill starts, and reverse parking.',
-      cta: 'Schedule team checks',
-      toast: 'corporate enrollment',
     },
     {
       id: 'fleet-rto',
@@ -66,8 +58,6 @@ const SERVICE_CARDS = {
       title: 'RTO & Fine Attribution',
       metric: '100% timestamped trip logs',
       summary: 'Keep every driver licence valid and trace any red-light fine back to the exact shift.',
-      cta: 'Inspect compliance tools',
-      toast: 'fine tracer',
       graphic: {
         badge: 'Fleet Guardrail',
         heading: 'Every fine traced\nto the exact shift.',
@@ -167,14 +157,16 @@ export default function ServiceCards({ segment, onAction }) {
                 <h3 className="fg-service-title">{card.title}</h3>
                 <p className="fg-service-metric">{card.metric}</p>
                 <p className="fg-service-summary">{card.summary}</p>
-                <button
-                  type="button"
-                  className="fg-card-link"
-                  onClick={() => onAction(card.toast)}
-                >
-                  <span>{card.cta}</span>
-                  <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
-                </button>
+                {card.cta && (
+                  <button
+                    type="button"
+                    className="fg-card-link"
+                    onClick={() => onAction(card.toast)}
+                  >
+                    <span>{card.cta}</span>
+                    <ArrowRight size={16} strokeWidth={2.4} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </article>
           ))}

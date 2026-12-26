@@ -24,7 +24,13 @@ export async function requestInstructorProvisioning(payload) {
       return { ok: false, reason: `AUTH_HTTP_${res.status}` };
     }
     const data = await res.json();
-    return { ok: true, userId: data?.data?.userId || data?.userId || null };
+    return {
+      ok: true,
+      userId: data?.data?.userId || data?.userId || null,
+      loginId: data?.data?.loginId || data?.loginId || null,
+      email: data?.data?.email || data?.email || null,
+      temporaryPassword: data?.data?.temporaryPassword || data?.temporaryPassword || null,
+    };
   } catch (err) {
     return { ok: false, reason: err.name === 'AbortError' ? 'TIMEOUT' : err.message };
   } finally {

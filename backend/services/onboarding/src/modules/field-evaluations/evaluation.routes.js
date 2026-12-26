@@ -8,7 +8,7 @@ import { createEvaluationSchema, listEvaluationsQuerySchema } from './evaluation
 
 const router = Router();
 
-router.use(requireAuth, requireRoles(ROLES.FIELD_STAFF, ROLES.ADMIN));
+router.use(requireAuth, requireRoles(ROLES.FIELD_STAFF, ROLES.OFFICE_STAFF, ROLES.ADMIN));
 
 router.post('/evaluations', validate({ body: createEvaluationSchema }), controller.createEvaluation);
 router.get('/evaluations', validate({ query: listEvaluationsQuerySchema }), controller.listEvaluations);

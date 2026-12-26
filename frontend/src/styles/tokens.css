@@ -1,17 +1,21 @@
 /* ==========================================================================
    FirstGear Driving School — Visual Design System Tokens
-   High-contrast utility-first palette: #FFD200 / #0A111F / #FFFFFF / #F5F6F8
-   Contrast Rule: Never place white text directly over #FFD200 yellow.
+   Performance Cobalt & Signal Orange palette
    ========================================================================== */
 
 :root {
-  /* Brand & Accent */
-  --color-brand: #ffd200;
-  --color-brand-hover: #f0c400;
-  --color-brand-active: #e0b700;
-  --color-brand-border: #e6bd00;
+  /* Brand & Accent (Signal Orange) */
+  --color-brand: #ea580c;
+  --color-brand-hover: #c2410c;
+  --color-brand-active: #9a3412;
+  --color-brand-border: #c2410c;
+  --color-brand-warm: #fb923c;
+  --color-brand-soft: #fff7ed;
+  --color-brand-soft-border: #fed7aa;
+  --color-on-brand: #ffffff;
 
-  /* Ink & Neutrals */
+  /* Navbar & Ink */
+  --color-nav: #111827;
   --color-ink: #0a111f;
   --color-ink-strong: #111111;
   --color-ink-soft: #1e293b;

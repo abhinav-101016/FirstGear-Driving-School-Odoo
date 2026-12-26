@@ -66,7 +66,7 @@ a {
   justify-content: center;
   gap: 8px;
   background-color: var(--color-brand);
-  color: var(--color-ink);
+  color: #ffffff;
   font-weight: 700;
   font-size: 0.95rem;
   line-height: 1;
@@ -91,17 +91,17 @@ a {
   transform: translateY(0);
 }
 
-/* ---------- Global Two-Tier Utility Header ---------- */
+/* ---------- Global Header (Charcoal #111827) ---------- */
 .fg-header {
   position: sticky;
   top: 0;
   z-index: 100;
   width: 100%;
-  background-color: var(--color-brand);
-  color: var(--color-ink);
+  background-color: var(--color-nav);
+  color: #ffffff;
   /* Explicitly zero drop shadow per design system */
   box-shadow: none;
-  border-bottom: 1px solid var(--color-brand-border);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .fg-utility-strip {
@@ -182,7 +182,7 @@ a {
   align-items: center;
   gap: 8px;
   text-decoration: none;
-  color: var(--color-ink);
+  color: #ffffff;
   flex-shrink: 0;
 }
 
@@ -214,17 +214,18 @@ a {
   display: inline-block;
   font-size: 0.92rem;
   font-weight: 600;
-  color: var(--color-ink);
+  color: rgba(255, 255, 255, 0.9);
   text-decoration: none;
   white-space: nowrap;
   padding: 6px 0;
   border-bottom: 2px solid transparent;
-  transition: border-color var(--dur-fast) var(--ease-snappy);
+  transition: border-color var(--dur-fast) var(--ease-snappy), color var(--dur-fast) var(--ease-snappy);
 }
 
 .fg-nav-link:hover,
 .fg-nav-link.is-active {
-  border-bottom-color: var(--color-ink);
+  color: #ffffff;
+  border-bottom-color: var(--color-brand);
 }
 
 .fg-nav-right {
@@ -261,17 +262,17 @@ a {
 .fg-mobile-toggle {
   display: none;
   background: none;
-  border: 1.5px solid var(--color-ink);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
   border-radius: 6px;
   padding: 6px 8px;
   cursor: pointer;
-  color: var(--color-ink);
+  color: #ffffff;
 }
 
 .fg-mobile-drawer {
   display: none;
-  background-color: var(--color-brand);
-  border-top: 1px solid rgba(10, 17, 31, 0.14);
+  background-color: var(--color-nav);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
   padding: 16px var(--page-pad-x) 20px;
 }
 
@@ -577,6 +578,42 @@ a {
   border-radius: 50%;
   background-color: var(--color-brand);
   flex-shrink: 0;
+}
+
+/* ---------- Password Visibility Toggle Input ---------- */
+.fg-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.fg-password-input {
+  padding-right: 44px;
+}
+
+.fg-password-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-snappy), background-color var(--dur-fast) var(--ease-snappy);
+}
+
+.fg-password-toggle:hover {
+  color: var(--color-ink);
+  background-color: var(--color-surface);
 }
 
 /* ---------- Responsive ---------- */

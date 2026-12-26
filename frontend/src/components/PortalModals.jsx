@@ -17,13 +17,16 @@ import {
 } from '../lib/data.js';
 import {
   dispatchBreakdownSwap,
+  loginUser,
+  registerParentChildUser,
+  registerSelfUser,
   submitLeadOrBooking,
   traceTrafficFine,
 } from '../lib/api.js';
 import {
-  ROLE_CONFIG,
   isModalAllowedForRole,
 } from '../lib/roleConfig.js';
+import PasswordInput from './PasswordInput.jsx';
 
 function GatewayBanner({ online }) {
   return (
@@ -72,44 +75,61 @@ function ModalShell({ variant = 'drawer', darkHeader = false, eyebrow, title, on
   );
 }
 
-/* ---------- 1. Login Modal (Email/ID + Password + Demo Quick-Login) ---------- */
-function LoginModal({ gatewayOnline, onLogin, onClose }) {
+/* ---------- 1. Separate Sign In & Sign Up Modals (Live JWT Auth against PostgreSQL) ---------- */
+function normalizeAuthUser(u) {
+  return {
+    id: u.id || u.userId,
+    name: u.fullName || u.name || u.email,
+    email: u.email,
+    phone: u.phone || '',
+    loginId: u.loginId || '',
+    role: u.role,
+    linkedLearnerId: u.linkedLearnerId || (u.linkedLearnerIds && u.linkedLearnerIds[0]) || null,
+    mustChangePassword: Boolean(u.mustChangePassword),
+    profileComplete: u.profileComplete !== false,
+  };
+}
+
+function SignInModal({ onLogin, onSwitchToSignup, onClose }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    const idLower = identifier.trim().toLowerCase();
-    const matchedCfg =
-      Object.values(ROLE_CONFIG).find(
-        (cfg) =>
-          cfg.demoUser.email.toLowerCase() === idLower ||
-          cfg.demoUser.id.toLowerCase() === idLower ||
-          cfg.id.toLowerCase() === idLower
-      ) || ROLE_CONFIG.SELF;
-
-    onLogin({
-      ...matchedCfg.demoUser,
-      email: identifier.trim() || matchedCfg.demoUser.email,
-    });
+    setError('');
+    setBusy(true);
+    try {
+      const session = await loginUser(identifier.trim(), password);
+      onLogin(normalizeAuthUser(session.user));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <ModalShell
       variant="dialog"
-      eyebrow="FirstGear Account"
-      title="Sign in to your workspace"
+      eyebrow="Welcome Back"
+      title="Sign in to your account"
       onClose={onClose}
     >
-      <GatewayBanner online={gatewayOnline} />
+      {error && (
+        <div className="fg-panel-card" style={{ borderColor: '#dc2626', color: '#991b1b', fontSize: '0.84rem' }}>
+          {error}
+        </div>
+      )}
 
-      <form className="fg-form" onSubmit={handleSubmit}>
+      <form className="fg-form" onSubmit={handleLoginSubmit}>
         <div className="fg-field">
-          <label htmlFor="login-id">Email or User ID</label>
+          <label htmlFor="login-id">Email, Phone or Login ID</label>
           <input
             id="login-id"
             className="fg-input"
-            placeholder="e.g. ananya@example.com or admin@firstgear.in"
+            placeholder="e.g. admin@firstgear.in"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             required
@@ -117,9 +137,8 @@ function LoginModal({ gatewayOnline, onLogin, onClose }) {
         </div>
         <div className="fg-field">
           <label htmlFor="login-pw">Password</label>
-          <input
+          <PasswordInput
             id="login-pw"
-            type="password"
             className="fg-input"
             placeholder="Enter password"
             value={password}
@@ -127,28 +146,169 @@ function LoginModal({ gatewayOnline, onLogin, onClose }) {
             required
           />
         </div>
-        <button type="submit" className="btn-primary">
-          <LogIn size={17} /> Sign in
+        <button type="submit" className="btn-primary" disabled={busy}>
+          <LogIn size={17} /> {busy ? 'Signing in...' : 'Sign in'}
         </button>
       </form>
 
-      <div className="fg-panel-card" style={{ gap: 10 }}>
-        <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-          Demo Quick-Login (fallback preview mode)
-        </div>
-        <div className="fg-role-grid">
-          {Object.values(ROLE_CONFIG).map((cfg) => (
-            <button
-              key={cfg.id}
-              type="button"
-              className="fg-role-chip"
-              onClick={() => onLogin({ ...cfg.demoUser })}
-            >
-              {cfg.label}
-            </button>
-          ))}
-        </div>
+      <p style={{ fontSize: '0.82rem', color: 'var(--color-muted)', marginTop: 10, textAlign: 'center' }}>
+        New to FirstGear?{' '}
+        <button
+          type="button"
+          onClick={onSwitchToSignup}
+          style={{
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            color: 'var(--color-brand)',
+            fontWeight: 700,
+            textDecoration: 'underline',
+            cursor: 'pointer',
+          }}
+        >
+          Get Started
+        </button>
+      </p>
+
+      <p style={{ fontSize: '0.74rem', color: 'var(--color-muted)', marginTop: 2, textAlign: 'center' }}>
+        Staff &amp; Instructor accounts are provisioned by Admin from PostgreSQL.
+      </p>
+    </ModalShell>
+  );
+}
+
+function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, onClose }) {
+  const [accountType, setAccountType] = useState(initialAccountType === 'parent' ? 'parent' : 'self');
+  useEffect(() => {
+    setAccountType(initialAccountType === 'parent' ? 'parent' : 'self');
+  }, [initialAccountType]);
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [childName, setChildName] = useState('');
+  const [childPhone, setChildPhone] = useState('');
+  const [childPassword, setChildPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const handleSelfSignup = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const data = await registerSelfUser({
+        fullName: fullName.trim(),
+        email: identifier.trim(),
+        phone: phone.trim(),
+        password,
+      });
+      onLogin(normalizeAuthUser(data.user));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleParentChildSignup = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const data = await registerParentChildUser({
+        parent: {
+          fullName: fullName.trim(),
+          email: identifier.trim(),
+          phone: phone.trim(),
+          password,
+        },
+        child: {
+          fullName: childName.trim(),
+          phone: childPhone.trim(),
+          password: childPassword,
+        },
+      });
+      onLogin(normalizeAuthUser(data.parent || data.user));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalShell
+      variant="dialog"
+      eyebrow="Get Started"
+      title="Create your FirstGear account"
+      onClose={onClose}
+    >
+      <div className="fg-tabs" style={{ marginBottom: 12 }}>
+        <button
+          type="button"
+          className={`fg-tab ${accountType === 'self' ? 'is-active' : ''}`}
+          onClick={() => { setAccountType('self'); setError(''); }}
+        >
+          Self-Paying Learner
+        </button>
+        <button
+          type="button"
+          className={`fg-tab ${accountType === 'parent' ? 'is-active' : ''}`}
+          onClick={() => { setAccountType('parent'); setError(''); }}
+        >
+          Parent + Child
+        </button>
       </div>
+
+      {error && (
+        <div className="fg-panel-card" style={{ borderColor: '#dc2626', color: '#991b1b', fontSize: '0.84rem' }}>
+          {error}
+        </div>
+      )}
+
+      {accountType === 'self' && (
+        <form className="fg-form" onSubmit={handleSelfSignup}>
+          <div className="fg-field"><label>Full Name</label><input className="fg-input" value={fullName} onChange={(e) => setFullName(e.target.value)} required /></div>
+          <div className="fg-field"><label>Email</label><input type="email" className="fg-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></div>
+          <div className="fg-field"><label>Phone (+91...)</label><input className="fg-input" value={phone} onChange={(e) => setPhone(e.target.value)} required /></div>
+          <div className="fg-field"><label>Password (min 8 chars)</label><PasswordInput className="fg-input" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+          <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Creating...' : 'Create Self-Paying Account'}</button>
+        </form>
+      )}
+
+      {accountType === 'parent' && (
+        <form className="fg-form" onSubmit={handleParentChildSignup}>
+          <div className="fg-field"><label>Parent Name</label><input className="fg-input" value={fullName} onChange={(e) => setFullName(e.target.value)} required /></div>
+          <div className="fg-field"><label>Parent Email</label><input type="email" className="fg-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></div>
+          <div className="fg-field"><label>Parent Phone</label><input className="fg-input" value={phone} onChange={(e) => setPhone(e.target.value)} required /></div>
+          <div className="fg-field"><label>Parent Password</label><PasswordInput className="fg-input" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+          <div className="fg-field"><label>Child Name</label><input className="fg-input" value={childName} onChange={(e) => setChildName(e.target.value)} required /></div>
+          <div className="fg-field"><label>Child Phone</label><input className="fg-input" value={childPhone} onChange={(e) => setChildPhone(e.target.value)} required /></div>
+          <div className="fg-field"><label>Child Password</label><PasswordInput className="fg-input" value={childPassword} onChange={(e) => setChildPassword(e.target.value)} required /></div>
+          <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Creating...' : 'Create Parent + Child Accounts'}</button>
+        </form>
+      )}
+
+      <p style={{ fontSize: '0.82rem', color: 'var(--color-muted)', marginTop: 10, textAlign: 'center' }}>
+        Already have an account?{' '}
+        <button
+          type="button"
+          onClick={onSwitchToLogin}
+          style={{
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            color: 'var(--color-brand)',
+            fontWeight: 700,
+            textDecoration: 'underline',
+            cursor: 'pointer',
+          }}
+        >
+          Sign in
+        </button>
+      </p>
     </ModalShell>
   );
 }
@@ -163,7 +323,7 @@ function BookingDrawer({ gatewayOnline, initialCourseCode, mode = 'register', on
   const [courseCode, setCourseCode] = useState(
     isExtraOnly ? 'EXTRA_LESSON' : initialCourseCode || 'CAR_PLUS_LICENCE'
   );
-  const [selectedInstructor, setSelectedInstructor] = useState(EXTRA_INSTRUCTORS[0].id);
+  const [selectedInstructor, setSelectedInstructor] = useState(EXTRA_INSTRUCTORS[0]?.id || '');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [slot, setSlot] = useState('07:00 AM (Morning)');
@@ -592,7 +752,7 @@ function RtoMockTestModal({ role, onClose }) {
             <div className={`fg-panel-card ${score >= 4 ? 'is-success' : ''}`}>
               <div className="fg-row-between">
                 <strong>Score: {score} / {LL_MOCK_QUESTIONS.length}</strong>
-                <span style={{ fontWeight: 800, fontSize: '0.72rem', padding: '3px 10px', borderRadius: 999, background: '#0A111F', color: '#FFD200' }}>
+                <span style={{ fontWeight: 800, fontSize: '0.72rem', padding: '3px 10px', borderRadius: 999, background: '#111827', color: '#FB923C' }}>
                   {readiness}
                 </span>
               </div>
@@ -760,7 +920,7 @@ function SupportChatDrawer({ onClose }) {
   );
 }
 
-export default function PortalModals({ activeModal, authUser, gatewayOnline, onLogin, onClose, onNotify }) {
+export default function PortalModals({ activeModal, authUser, gatewayOnline, onLogin, onSwitchModal, onClose, onNotify }) {
   if (!activeModal) return null;
 
   // Strict RBAC guard: never render an unauthorized modal for a logged-in role
@@ -771,7 +931,32 @@ export default function PortalModals({ activeModal, authUser, gatewayOnline, onL
 
   switch (activeModal.type) {
     case 'login':
-      return <LoginModal gatewayOnline={gatewayOnline} onLogin={onLogin} onClose={onClose} />;
+      if (activeModal.initialTab && activeModal.initialTab !== 'login') {
+        return (
+          <SignUpModal
+            initialAccountType={activeModal.initialTab}
+            onLogin={onLogin}
+            onSwitchToLogin={() => onSwitchModal?.({ type: 'login' })}
+            onClose={onClose}
+          />
+        );
+      }
+      return (
+        <SignInModal
+          onLogin={onLogin}
+          onSwitchToSignup={() => onSwitchModal?.({ type: 'signup' })}
+          onClose={onClose}
+        />
+      );
+    case 'signup':
+      return (
+        <SignUpModal
+          initialAccountType={activeModal.accountType || 'self'}
+          onLogin={onLogin}
+          onSwitchToLogin={() => onSwitchModal?.({ type: 'login' })}
+          onClose={onClose}
+        />
+      );
     case 'booking':
       return (
         <BookingDrawer

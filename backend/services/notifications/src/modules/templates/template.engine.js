@@ -173,6 +173,44 @@ export function mapDomainEventToNotifications(event) {
       });
       break;
 
+    case 'fleet.rto.stage_updated': {
+      if (payload.llExpiryDate && !['TEST_PASSED', 'DL_ISSUED'].includes(payload.stage)) {
+        const contact = payload.learnerPhone || payload.learnerId || 'pending-phone';
+        const name = payload.learnerName || 'Learner';
+        const schedule = [
+          {
+            offsetDays: -2,
+            type: 'RTO_LL_EXPIRY_2_DAYS',
+            subject: 'LL expires in 2 days',
+            body: `Reminder for ${name}: your Learner Licence expires on ${payload.llExpiryDate} (in 2 days).`,
+          },
+          {
+            offsetDays: 0,
+            type: 'RTO_LL_EXPIRY_TODAY',
+            subject: 'LL expires today',
+            body: `Urgent for ${name}: your Learner Licence expires today (${payload.llExpiryDate}).`,
+          },
+        ];
+
+        for (const item of schedule) {
+          const base = new Date(`${payload.llExpiryDate}T09:00:00+05:30`);
+          base.setUTCDate(base.getUTCDate() + item.offsetDays);
+          reminders.push({
+            reminderType: item.type,
+            referenceId: payload.applicationId || payload.learnerId,
+            recipientId: payload.learnerId,
+            recipientContact: contact,
+            channel: 'WHATSAPP',
+            subject: item.subject,
+            body: item.body,
+            payload,
+            sendAt: (base > new Date() ? base : new Date(Date.now() + 60000)).toISOString(),
+          });
+        }
+      }
+      break;
+    }
+
     case 'fleet.rto.test_passed':
       jobs.push({
         channel: 'WHATSAPP',

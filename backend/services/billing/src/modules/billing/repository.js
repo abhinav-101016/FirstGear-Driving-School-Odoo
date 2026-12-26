@@ -422,6 +422,164 @@ class PgBillingRepository {
     }
   }
 
+  async findPackageById(id) {
+    const { rows } = await this.client.query(`SELECT * FROM billing.packages WHERE id = $1`, [id]);
+    return PgBillingRepository._mapPackage(rows[0]);
+  }
+
+  async findPackageByCode(code) {
+    const { rows } = await this.client.query(`SELECT * FROM billing.packages WHERE code = $1`, [code]);
+    return PgBillingRepository._mapPackage(rows[0]);
+  }
+
+  async listPackages({ includeInactive = false } = {}) {
+    const whereSql = includeInactive ? '' : 'WHERE is_active = TRUE';
+    const { rows } = await this.client.query(
+      `SELECT * FROM billing.packages ${whereSql} ORDER BY school_fee_paise ASC`
+    );
+    return rows.map(PgBillingRepository._mapPackage);
+  }
+
+  async updatePackage(id, patch) {
+    const colMap = {
+      name: 'name',
+      description: 'description',
+      schoolFeePaise: 'school_fee_paise',
+      rtoFeePaise: 'rto_fee_paise',
+      extraLessonFeePaise: 'extra_lesson_fee_paise',
+      gstRateBps: 'gst_rate_bps',
+      gstMode: 'gst_mode',
+      isActive: 'is_active',
+      lessonCount: 'lesson_count',
+      lessonDurationMin: 'lesson_duration_min',
+    };
+    const sets = [];
+    const params = [id];
+    for (const [k, col] of Object.entries(colMap)) {
+      if (patch[k] !== undefined) {
+        params.push(patch[k]);
+        sets.push(`${col} = $${params.length}`);
+      }
+    }
+    if (!sets.length) return this.findPackageById(id);
+    const { rows } = await this.client.query(
+      `UPDATE billing.packages SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
+      params
+    );
+    return PgBillingRepository._mapPackage(rows[0]);
+  }
+
+  // --- invoices ---
+
+  async nextInvoiceSeq() {
+    const { rows } = await this.client.query(
+      `SELECT COALESCE(COUNT(*), 0)::int + 1 AS seq FROM billing.invoices`
+    );
+    return rows[0].seq;
+  }
+
+  async createInvoice(data) {
+    try {
+      const { rows } = await this.client.query(
+        `INSERT INTO billing.invoices
+          (invoice_number, learner_id, payer_user_id, package_id, enrollment_id, slot_id,
+           invoice_type, status, description, line_items, billing_name, billing_phone,
+           billing_email, billing_gstin, place_of_supply, is_interstate, sac_code, gst_mode,
+           gst_rate_bps, school_fee_paise, cgst_paise, sgst_paise, igst_paise, gst_total_paise,
+           rto_fee_paise, total_paise, paid_paise, balance_due_paise, due_date, created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
+         RETURNING *`,
+        [
+          data.invoiceNumber,
+          data.learnerId,
+          data.payerUserId || null,
+          data.packageId || null,
+          data.enrollmentId || null,
+          data.slotId || null,
+          data.invoiceType,
+          data.status || 'ISSUED',
+          data.description,
+          JSON.stringify(data.lineItems || []),
+          data.billingName || null,
+          data.billingPhone || null,
+          data.billingEmail || null,
+          data.billingGstin || null,
+          data.placeOfSupply || '27',
+          Boolean(data.isInterstate),
+          data.sacCode || '999293',
+          data.gstMode || 'EXCLUSIVE',
+          data.gstRateBps,
+          data.schoolFeePaise,
+          data.cgstPaise,
+          data.sgstPaise,
+          data.igstPaise,
+          data.gstTotalPaise,
+          data.rtoFeePaise,
+          data.totalPaise,
+          data.paidPaise ?? 0,
+          data.balanceDuePaise ?? data.totalPaise,
+          data.dueDate || null,
+          data.createdBy || null,
+        ]
+      );
+      return PgBillingRepository._mapInvoice(rows[0]);
+    } catch (err) {
+      if (err && err.code === '23505') {
+        throw new ConflictError(`Invoice number '${data.invoiceNumber}' already exists`, 'INVOICE_NUMBER_EXISTS');
+      }
+      throw err;
+    }
+  }
+
+  async findInvoiceById(id) {
+    const { rows } = await this.client.query(`SELECT * FROM billing.invoices WHERE id = $1`, [id]);
+    return PgBillingRepository._mapInvoice(rows[0]);
+  }
+
+  async listInvoices({ learnerId = null, status = null, invoiceType = null, from = null, to = null } = {}) {
+    const where = [];
+    const params = [];
+    if (learnerId) { params.push(learnerId); where.push(`learner_id = $${params.length}`); }
+    if (status) { params.push(status); where.push(`status = $${params.length}`); }
+    if (invoiceType) { params.push(invoiceType); where.push(`invoice_type = $${params.length}`); }
+    if (from) { params.push(from); where.push(`created_at >= $${params.length}`); }
+    if (to) { params.push(to); where.push(`created_at <= $${params.length}`); }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const { rows } = await this.client.query(
+      `SELECT * FROM billing.invoices ${whereSql} ORDER BY created_at DESC`,
+      params
+    );
+    return rows.map(PgBillingRepository._mapInvoice);
+  }
+
+  async updateInvoice(id, patch) {
+    const colMap = {
+      status: 'status',
+      paidPaise: 'paid_paise',
+      balanceDuePaise: 'balance_due_paise',
+      voidReason: 'void_reason',
+      voidedBy: 'voided_by',
+      voidedAt: 'voided_at',
+      dueDate: 'due_date',
+    };
+    const sets = [];
+    const params = [id];
+    for (const [k, col] of Object.entries(colMap)) {
+      if (patch[k] !== undefined) {
+        params.push(patch[k]);
+        sets.push(`${col} = $${params.length}`);
+      }
+    }
+    if (!sets.length) return this.findInvoiceById(id);
+    const { rows } = await this.client.query(
+      `UPDATE billing.invoices SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
+      params
+    );
+    return PgBillingRepository._mapInvoice(rows[0]);
+  }
+
+  // --- payments ---
+
   async createPayment(data) {
     try {
       const { rows } = await this.client.query(
@@ -441,7 +599,7 @@ class PgBillingRepository {
           data.idempotencyKey || null,
         ]
       );
-      return rows[0];
+      return PgBillingRepository._mapPayment(rows[0]);
     } catch (err) {
       if (err && err.code === '23505') {
         throw new ConflictError('Duplicate idempotency key', 'IDEMPOTENCY_CONFLICT');
@@ -449,6 +607,62 @@ class PgBillingRepository {
       throw err;
     }
   }
+
+  async findPaymentById(id) {
+    const { rows } = await this.client.query(`SELECT * FROM billing.payments WHERE id = $1`, [id]);
+    return PgBillingRepository._mapPayment(rows[0]);
+  }
+
+  async findPaymentByIdempotencyKey(key) {
+    if (!key) return null;
+    const { rows } = await this.client.query(
+      `SELECT * FROM billing.payments WHERE idempotency_key = $1`,
+      [key]
+    );
+    return PgBillingRepository._mapPayment(rows[0]);
+  }
+
+  async listPayments({ invoiceId = null, learnerId = null, method = null, status = null, from = null, to = null } = {}) {
+    const where = [];
+    const params = [];
+    if (invoiceId) { params.push(invoiceId); where.push(`invoice_id = $${params.length}`); }
+    if (learnerId) { params.push(learnerId); where.push(`learner_id = $${params.length}`); }
+    if (method) { params.push(method); where.push(`method = $${params.length}`); }
+    if (status) { params.push(status); where.push(`status = $${params.length}`); }
+    if (from) { params.push(from); where.push(`created_at >= $${params.length}`); }
+    if (to) { params.push(to); where.push(`created_at <= $${params.length}`); }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const { rows } = await this.client.query(
+      `SELECT * FROM billing.payments ${whereSql} ORDER BY created_at DESC`,
+      params
+    );
+    return rows.map(PgBillingRepository._mapPayment);
+  }
+
+  async updatePayment(id, patch) {
+    const colMap = {
+      status: 'status',
+      refundReason: 'refund_reason',
+      refundedBy: 'refunded_by',
+      refundedAt: 'refunded_at',
+    };
+    const sets = [];
+    const params = [id];
+    for (const [k, col] of Object.entries(colMap)) {
+      if (patch[k] !== undefined) {
+        params.push(patch[k]);
+        sets.push(`${col} = $${params.length}`);
+      }
+    }
+    if (!sets.length) return this.findPaymentById(id);
+    const { rows } = await this.client.query(
+      `UPDATE billing.payments SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
+      params
+    );
+    return PgBillingRepository._mapPayment(rows[0]);
+  }
+
+  // --- instructor_payouts ---
 
   async createPayout(data) {
     try {
@@ -472,7 +686,7 @@ class PgBillingRepository {
           data.createdBy || null,
         ]
       );
-      return rows[0];
+      return PgBillingRepository._mapPayout(rows[0]);
     } catch (err) {
       if (err && err.code === '23505') {
         throw new ConflictError('Payout already exists for this instructor and period', 'DUPLICATE_PAYOUT_PERIOD');
@@ -480,6 +694,73 @@ class PgBillingRepository {
       throw err;
     }
   }
+
+  async findPayoutById(id) {
+    const { rows } = await this.client.query(
+      `SELECT * FROM billing.instructor_payouts WHERE id = $1`,
+      [id]
+    );
+    return PgBillingRepository._mapPayout(rows[0]);
+  }
+
+  async listPayouts({ instructorId = null, status = null } = {}) {
+    const where = [];
+    const params = [];
+    if (instructorId) { params.push(instructorId); where.push(`instructor_id = $${params.length}`); }
+    if (status) { params.push(status); where.push(`status = $${params.length}`); }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const { rows } = await this.client.query(
+      `SELECT * FROM billing.instructor_payouts ${whereSql} ORDER BY created_at DESC`,
+      params
+    );
+    return rows.map(PgBillingRepository._mapPayout);
+  }
+
+  async updatePayout(id, patch) {
+    const colMap = {
+      status: 'status',
+      approvedBy: 'approved_by',
+      approvedAt: 'approved_at',
+      paidBy: 'paid_by',
+      paidAt: 'paid_at',
+      paymentMethod: 'payment_method',
+      paymentRef: 'payment_ref',
+      notes: 'notes',
+    };
+    const sets = [];
+    const params = [id];
+    for (const [k, col] of Object.entries(colMap)) {
+      if (patch[k] !== undefined) {
+        params.push(patch[k]);
+        sets.push(`${col} = $${params.length}`);
+      }
+    }
+    if (!sets.length) return this.findPayoutById(id);
+    const { rows } = await this.client.query(
+      `UPDATE billing.instructor_payouts SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
+      params
+    );
+    return PgBillingRepository._mapPayout(rows[0]);
+  }
+
+  // --- processed_events ---
+
+  async hasProcessedEvent(eventId) {
+    const { rows } = await this.client.query(
+      `SELECT 1 FROM billing.processed_events WHERE event_id = $1`,
+      [eventId]
+    );
+    return rows.length > 0;
+  }
+
+  async markEventProcessed(eventId, eventType) {
+    await this.client.query(
+      `INSERT INTO billing.processed_events (event_id, event_type) VALUES ($1,$2) ON CONFLICT (event_id) DO NOTHING`,
+      [eventId, eventType]
+    );
+  }
+
+  // --- mappers ---
 
   static _mapPackage(r) {
     if (!r) return null;
@@ -498,6 +779,96 @@ class PgBillingRepository {
       gstRateBps: r.gst_rate_bps,
       gstMode: r.gst_mode,
       isActive: r.is_active,
+      createdAt: new Date(r.created_at).toISOString(),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    };
+  }
+
+  static _mapInvoice(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      invoiceNumber: r.invoice_number,
+      learnerId: r.learner_id,
+      payerUserId: r.payer_user_id,
+      packageId: r.package_id,
+      enrollmentId: r.enrollment_id,
+      slotId: r.slot_id,
+      invoiceType: r.invoice_type,
+      status: r.status,
+      description: r.description,
+      lineItems: r.line_items || [],
+      billingName: r.billing_name,
+      billingPhone: r.billing_phone,
+      billingEmail: r.billing_email,
+      billingGstin: r.billing_gstin,
+      placeOfSupply: r.place_of_supply,
+      isInterstate: r.is_interstate,
+      sacCode: r.sac_code,
+      gstMode: r.gst_mode,
+      gstRateBps: r.gst_rate_bps,
+      schoolFeePaise: Number(r.school_fee_paise),
+      cgstPaise: Number(r.cgst_paise),
+      sgstPaise: Number(r.sgst_paise),
+      igstPaise: Number(r.igst_paise),
+      gstTotalPaise: Number(r.gst_total_paise),
+      rtoFeePaise: Number(r.rto_fee_paise),
+      totalPaise: Number(r.total_paise),
+      paidPaise: Number(r.paid_paise),
+      balanceDuePaise: Number(r.balance_due_paise),
+      dueDate: r.due_date ? String(r.due_date).slice(0, 10) : null,
+      voidReason: r.void_reason,
+      voidedBy: r.voided_by,
+      voidedAt: r.voided_at ? new Date(r.voided_at).toISOString() : null,
+      createdBy: r.created_by,
+      createdAt: new Date(r.created_at).toISOString(),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    };
+  }
+
+  static _mapPayment(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      invoiceId: r.invoice_id,
+      learnerId: r.learner_id,
+      recordedBy: r.recorded_by,
+      payerRole: r.payer_role,
+      method: r.method,
+      amountPaise: Number(r.amount_paise),
+      reference: r.reference,
+      notes: r.notes,
+      idempotencyKey: r.idempotency_key,
+      status: r.status,
+      refundReason: r.refund_reason,
+      refundedBy: r.refunded_by,
+      refundedAt: r.refunded_at ? new Date(r.refunded_at).toISOString() : null,
+      createdAt: new Date(r.created_at).toISOString(),
+    };
+  }
+
+  static _mapPayout(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      instructorId: r.instructor_id,
+      periodStart: String(r.period_start).slice(0, 10),
+      periodEnd: String(r.period_end).slice(0, 10),
+      lessonsTaught: Number(r.lessons_taught),
+      totalMinutes: Number(r.total_minutes),
+      hourlyRatePaise: Number(r.hourly_rate_paise),
+      grossPaise: Number(r.gross_paise),
+      deductionsPaise: Number(r.deductions_paise),
+      netPaise: Number(r.net_paise),
+      status: r.status,
+      paymentMethod: r.payment_method,
+      paymentRef: r.payment_ref,
+      notes: r.notes,
+      createdBy: r.created_by,
+      approvedBy: r.approved_by,
+      approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null,
+      paidBy: r.paid_by,
+      paidAt: r.paid_at ? new Date(r.paid_at).toISOString() : null,
       createdAt: new Date(r.created_at).toISOString(),
       updatedAt: new Date(r.updated_at).toISOString(),
     };
