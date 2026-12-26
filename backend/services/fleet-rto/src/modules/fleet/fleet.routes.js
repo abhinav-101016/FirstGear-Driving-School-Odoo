@@ -3,6 +3,7 @@ import { ROLES } from '../../config/constants.js';
 import { authenticate, authorizeRoles } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import * as ctrl from './fleet.controller.js';
+import * as docs from './vehicleDocuments.js';
 import * as v from './fleet.validators.js';
 
 const router = Router();
@@ -60,6 +61,50 @@ router.get(
   '/alerts',
   authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
   ctrl.getAlerts
+);
+
+// Vehicle Papers / Documents (same base64 + SHA-256 format as Auth, zero BullMQ/queue)
+router.get(
+  '/documents/alerts',
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
+  docs.getDocumentExpiryAlerts
+);
+
+router.post(
+  '/vehicles/:id/documents',
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
+  docs.uploadVehicleDocument
+);
+
+router.get(
+  '/vehicles/:id/documents',
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF, ROLES.INSTRUCTOR),
+  docs.listVehicleDocuments
+);
+
+router.patch(
+  '/documents/:docId/verify',
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
+  docs.verifyVehicleDocument
+);
+
+// Normalized Traffic Fines (challan tracking & payment status)
+router.post(
+  '/vehicles/:id/fines',
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
+  docs.createTrafficFine
+);
+
+router.get(
+  '/fines',
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
+  docs.listTrafficFines
+);
+
+router.patch(
+  '/fines/:fineId/status',
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
+  docs.updateTrafficFineStatus
 );
 
 router.get(
