@@ -3,7 +3,7 @@
 const path = require('node:path');
 const { AppError, BadRequestError, NotFoundError } = require('../utils/errors');
 
-const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
+const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB (supports base64 document uploads during signup)
 
 function normalizeRequestPath(rawPathname) {
   let decoded;

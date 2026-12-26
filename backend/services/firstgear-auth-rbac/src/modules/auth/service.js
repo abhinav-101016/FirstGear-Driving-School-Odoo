@@ -10,7 +10,7 @@ const {
   UnauthorizedError,
 } = require('../../utils/errors');
 const { EVENT_TYPES } = require('../../events/eventBus');
-const { ROLES, ALL_ROLES } = require('./constants');
+const { ROLES, ALL_ROLES, LEARNER_REQUIRED_DOC_TYPES } = require('./constants');
 const {
   hashPassword,
   verifyPassword,
@@ -31,6 +31,8 @@ const {
   validateSeedStaffRole,
   validateRelationship,
   validateUuid,
+  validateDocument,
+  validateSignupDocuments,
 } = require('./validators');
 
 function sanitizeUser(user, extras = {}) {
@@ -500,30 +502,57 @@ class AuthService {
     requireContact(email, phone, 'Learner account');
     const fullName = normalizeFullName(input.fullName, 'Learner name');
     validatePasswordStrength(input.password, 'Password');
+    const validatedDocs = validateSignupDocuments(input.documents, {
+      requiredTypes: LEARNER_REQUIRED_DOC_TYPES,
+      label: 'Self learner signup',
+    });
 
     const passwordHash = await hashPassword(input.password);
-    const user = await this.repo.createUser({
-      loginId: generateLoginId('FG-LRN'),
-      email,
-      phone,
-      fullName,
-      passwordHash,
-      role: ROLES.SELF,
-      isActive: true,
-      mustChangePassword: false,
-      profileComplete: true,
-      createdBy: actor?.userId || null,
+    const { user, documents } = await this.repo.withTransaction(async (tx) => {
+      const createdUser = await tx.createUser({
+        loginId: generateLoginId('FG-LRN'),
+        email,
+        phone,
+        fullName,
+        passwordHash,
+        role: ROLES.SELF,
+        isActive: true,
+        mustChangePassword: false,
+        profileComplete: true,
+        createdBy: actor?.userId || null,
+      });
+
+      const savedDocs = [];
+      for (const doc of validatedDocs) {
+        const stored = await tx.upsertUserDocument({
+          userId: createdUser.id,
+          ...doc,
+          storagePath: `uploads/${createdUser.id}/${doc.docType.toLowerCase()}-${doc.fileName}`,
+          uploadedBy: actor?.userId || createdUser.id,
+        });
+        savedDocs.push(stored);
+      }
+
+      return { user: createdUser, documents: savedDocs };
     });
 
     this._emit(
       EVENT_TYPES.LEARNER_SELF_REGISTERED,
-      { userId: user.id, loginId: user.loginId, email: user.email, phone: user.phone, fullName: user.fullName },
+      {
+        userId: user.id,
+        loginId: user.loginId,
+        email: user.email,
+        phone: user.phone,
+        fullName: user.fullName,
+        documentsCount: documents.length,
+      },
       { actorId: actor?.userId || user.id, ipAddress }
     );
 
     const tokens = actor ? null : await this._issueTokenPair(user, { userAgent, ipAddress });
     return {
       user: sanitizeUser(user),
+      documents,
       ...(tokens ? { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, tokenType: 'Bearer', expiresIn: tokens.expiresIn } : {}),
     };
   }
@@ -549,6 +578,10 @@ class AuthService {
     requireContact(childEmail, childPhone, 'Child account');
     const childName = normalizeFullName(input.child.fullName, 'Child name');
     const childPassword = validatePasswordStrength(input.child.password, 'Child password');
+    const childDocs = validateSignupDocuments(input.child.documents ?? input.documents, {
+      requiredTypes: LEARNER_REQUIRED_DOC_TYPES,
+      label: 'Child learner signup',
+    });
 
     const relationship = validateRelationship(input.relationship || input.parent.relationship);
 
@@ -600,7 +633,18 @@ class AuthService {
         createdBy: actor?.userId || null,
       });
 
-      return { parentUser, childUser, link };
+      const savedDocs = [];
+      for (const doc of childDocs) {
+        const stored = await tx.upsertUserDocument({
+          userId: childUser.id,
+          ...doc,
+          storagePath: `uploads/${childUser.id}/${doc.docType.toLowerCase()}-${doc.fileName}`,
+          uploadedBy: actor?.userId || parentUser.id,
+        });
+        savedDocs.push(stored);
+      }
+
+      return { parentUser, childUser, link, documents: savedDocs };
     });
 
     this._emit(
@@ -610,6 +654,7 @@ class AuthService {
         childUserId: created.childUser.id,
         linkId: created.link.id,
         relationship: created.link.relationship,
+        documentsCount: created.documents.length,
       },
       { actorId: actor?.userId || created.parentUser.id, ipAddress }
     );
@@ -627,6 +672,7 @@ class AuthService {
         linkedParentIds: [created.parentUser.id],
       }),
       link: created.link,
+      documents: created.documents,
       ...(parentTokens
         ? {
             parentAuth: {
@@ -835,6 +881,55 @@ class AuthService {
     );
 
     return sanitizeUser(updated);
+  }
+
+  // --- User & Instructor Document Vault ---
+
+  async uploadUserDocument({ targetUserId, document, actor }) {
+    const cleanUserId = validateUuid(targetUserId, 'userId');
+    const target = await this.repo.findUserById(cleanUserId);
+    if (!target) throw new NotFoundError('User not found', 'USER_NOT_FOUND');
+
+    const isStaff = actor.role === ROLES.ADMIN || actor.role === ROLES.OFFICE_STAFF;
+    const isSelf = actor.userId === cleanUserId;
+    const isLinkedParent =
+      actor.role === ROLES.PARENT && (await this.repo.isParentLinkedToChild(actor.userId, cleanUserId));
+
+    if (!isStaff && !(isSelf && actor.role !== ROLES.CHILD) && !isLinkedParent) {
+      throw new ForbiddenError('Not permitted to upload documents for this user', 'FORBIDDEN');
+    }
+
+    const validated = validateDocument(document, { label: `${target.role} document` });
+    const stored = await this.repo.upsertUserDocument({
+      userId: cleanUserId,
+      ...validated,
+      storagePath: `uploads/${cleanUserId}/${validated.docType.toLowerCase()}-${validated.fileName}`,
+      uploadedBy: actor.userId,
+    });
+    return stored;
+  }
+
+  async listUserDocuments({ targetUserId, actor }) {
+    const cleanUserId = validateUuid(targetUserId, 'userId');
+    const isStaff = actor.role === ROLES.ADMIN || actor.role === ROLES.OFFICE_STAFF;
+    const isSelf = actor.userId === cleanUserId;
+    const isLinkedParent =
+      actor.role === ROLES.PARENT && (await this.repo.isParentLinkedToChild(actor.userId, cleanUserId));
+
+    if (!isStaff && !isSelf && !isLinkedParent) {
+      throw new ForbiddenError('Not permitted to view documents for this user', 'FORBIDDEN');
+    }
+    return this.repo.findDocumentsByUser(cleanUserId);
+  }
+
+  async verifyUserDocument({ documentId, verified, actor }) {
+    const cleanDocId = validateUuid(documentId, 'documentId');
+    if (typeof verified !== 'boolean') {
+      throw new BadRequestError('verified must be a boolean', 'INVALID_STATUS');
+    }
+    const existing = await this.repo.findDocumentById(cleanDocId);
+    if (!existing) throw new NotFoundError('Document not found', 'DOCUMENT_NOT_FOUND');
+    return this.repo.verifyUserDocument(cleanDocId, { verified, verifiedBy: actor.userId });
   }
 
   // --- Gateway lookup helper (internal service API) ---

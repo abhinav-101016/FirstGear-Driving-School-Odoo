@@ -17,6 +17,7 @@ import {
 } from '../lib/data.js';
 import {
   dispatchBreakdownSwap,
+  fileToDocumentPayload,
   loginUser,
   registerParentChildUser,
   registerSelfUser,
@@ -190,19 +191,38 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
   const [childName, setChildName] = useState('');
   const [childPhone, setChildPhone] = useState('');
   const [childPassword, setChildPassword] = useState('');
+  const [idProofFile, setIdProofFile] = useState(null);
+  const [idDocNumber, setIdDocNumber] = useState('');
+  const [addressProofFile, setAddressProofFile] = useState(null);
+  const [photoFile, setPhotoFile] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const buildDocumentsPayload = async () => {
+    if (!idProofFile) throw new Error('Please upload an ID Proof (Aadhaar, PAN, or Passport).');
+    if (!addressProofFile) throw new Error('Please upload an Address Proof.');
+    const docs = [
+      await fileToDocumentPayload(idProofFile, 'ID_PROOF', { docNumber: idDocNumber }),
+      await fileToDocumentPayload(addressProofFile, 'ADDRESS_PROOF'),
+    ];
+    if (photoFile) {
+      docs.push(await fileToDocumentPayload(photoFile, 'PHOTO'));
+    }
+    return docs;
+  };
 
   const handleSelfSignup = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
+      const documents = await buildDocumentsPayload();
       const data = await registerSelfUser({
         fullName: fullName.trim(),
         email: identifier.trim(),
         phone: phone.trim(),
         password,
+        documents,
       });
       onLogin(normalizeAuthUser(data.user));
     } catch (err) {
@@ -217,6 +237,7 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
     setError('');
     setBusy(true);
     try {
+      const documents = await buildDocumentsPayload();
       const data = await registerParentChildUser({
         parent: {
           fullName: fullName.trim(),
@@ -228,6 +249,7 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
           fullName: childName.trim(),
           phone: childPhone.trim(),
           password: childPassword,
+          documents,
         },
       });
       onLogin(normalizeAuthUser(data.parent || data.user));
@@ -237,6 +259,31 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
       setBusy(false);
     }
   };
+
+  const renderDocFields = (subjectLabel) => (
+    <div style={{ borderTop: '1px solid var(--color-border, #e5e7eb)', paddingTop: 10, marginTop: 4, display: 'grid', gap: 8 }}>
+      <strong style={{ fontSize: '0.84rem' }}>{subjectLabel} Documents (JPG, PNG, WEBP, or PDF · max 5 MB)</strong>
+      <div className="fg-field">
+        <label>ID Proof * (Aadhaar / PAN / Passport)</label>
+        <input type="file" className="fg-input" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={(e) => setIdProofFile(e.target.files?.[0] || null)} required />
+        {idProofFile && <small style={{ color: 'var(--color-muted)' }}>{idProofFile.name} ({Math.ceil(idProofFile.size / 1024)} KB)</small>}
+      </div>
+      <div className="fg-field">
+        <label>ID Reference / Masked Number (optional)</label>
+        <input className="fg-input" placeholder="e.g. XXXX-XXXX-1234" value={idDocNumber} onChange={(e) => setIdDocNumber(e.target.value)} />
+      </div>
+      <div className="fg-field">
+        <label>Address Proof *</label>
+        <input type="file" className="fg-input" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={(e) => setAddressProofFile(e.target.files?.[0] || null)} required />
+        {addressProofFile && <small style={{ color: 'var(--color-muted)' }}>{addressProofFile.name} ({Math.ceil(addressProofFile.size / 1024)} KB)</small>}
+      </div>
+      <div className="fg-field">
+        <label>Passport Photo (optional)</label>
+        <input type="file" className="fg-input" accept=".jpg,.jpeg,.png,.webp" onChange={(e) => setPhotoFile(e.target.files?.[0] || null)} />
+        {photoFile && <small style={{ color: 'var(--color-muted)' }}>{photoFile.name} ({Math.ceil(photoFile.size / 1024)} KB)</small>}
+      </div>
+    </div>
+  );
 
   return (
     <ModalShell
@@ -274,6 +321,7 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
           <div className="fg-field"><label>Email</label><input type="email" className="fg-input" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required /></div>
           <div className="fg-field"><label>Phone (+91...)</label><input className="fg-input" value={phone} onChange={(e) => setPhone(e.target.value)} required /></div>
           <div className="fg-field"><label>Password (min 8 chars)</label><PasswordInput className="fg-input" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
+          {renderDocFields('Your')}
           <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Creating...' : 'Create Self-Paying Account'}</button>
         </form>
       )}
@@ -287,6 +335,7 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
           <div className="fg-field"><label>Child Name</label><input className="fg-input" value={childName} onChange={(e) => setChildName(e.target.value)} required /></div>
           <div className="fg-field"><label>Child Phone</label><input className="fg-input" value={childPhone} onChange={(e) => setChildPhone(e.target.value)} required /></div>
           <div className="fg-field"><label>Child Password</label><PasswordInput className="fg-input" value={childPassword} onChange={(e) => setChildPassword(e.target.value)} required /></div>
+          {renderDocFields("Child Learner's")}
           <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Creating...' : 'Create Parent + Child Accounts'}</button>
         </form>
       )}

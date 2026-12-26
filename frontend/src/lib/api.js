@@ -119,14 +119,61 @@ export async function registerParentChildUser(payload) {
     method: 'POST',
     body: payload,
   });
-  if (data.accessToken) {
+  const accessToken = data.parentAuth?.accessToken || data.accessToken;
+  const refreshToken = data.parentAuth?.refreshToken || data.refreshToken;
+  if (accessToken) {
     setStoredSession({
-      accessToken: data.accessToken,
-      refreshToken: data.refreshToken,
+      accessToken,
+      refreshToken,
       user: data.parent || data.user,
     });
   }
   return data;
+}
+
+/* ---- User & Instructor Documents (ID_PROOF, ADDRESS_PROOF, PHOTO, DRIVING_LICENCE) ---- */
+export function fileToDocumentPayload(file, docType, { docNumber, expiryDate } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error(`${docType} file is required.`));
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+      return reject(new Error(`Unsupported file type for ${docType}. Allowed: JPG, PNG, WEBP, PDF.`));
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      return reject(new Error(`${file.name} exceeds the 5 MB limit.`));
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      resolve({
+        docType,
+        fileName: file.name,
+        mimeType: file.type,
+        dataUrl: String(reader.result || ''),
+        ...(docNumber ? { docNumber: String(docNumber).trim() } : {}),
+        ...(expiryDate ? { expiryDate: String(expiryDate).trim() } : {}),
+      });
+    };
+    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function uploadUserDocument(userId, docPayload) {
+  return apiRequest(`/api/v1/auth/users/${encodeURIComponent(userId)}/documents`, {
+    method: 'POST',
+    body: docPayload,
+  });
+}
+
+export function fetchUserDocuments(userId) {
+  return apiRequest(`/api/v1/auth/users/${encodeURIComponent(userId)}/documents`);
+}
+
+export function verifyUserDocument(documentId, verified) {
+  return apiRequest(`/api/v1/auth/admin/documents/${encodeURIComponent(documentId)}/verify`, {
+    method: 'PATCH',
+    body: { verified: Boolean(verified) },
+  });
 }
 
 export async function fetchCurrentUser() {

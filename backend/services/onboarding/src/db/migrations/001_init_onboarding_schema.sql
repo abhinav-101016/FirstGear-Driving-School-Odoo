@@ -243,6 +243,37 @@ CREATE TABLE IF NOT EXISTS onboarding.documents (
 CREATE INDEX IF NOT EXISTS idx_documents_learner_type
   ON onboarding.documents (learner_id, doc_type, created_at DESC);
 
+-- 6b. Instructor Document Vault (Driving Licence copy, ID proof, Address proof, Photo)
+CREATE TABLE IF NOT EXISTS onboarding.instructor_documents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  instructor_profile_id UUID NOT NULL REFERENCES onboarding.instructor_profiles(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL,
+  doc_type VARCHAR(30) NOT NULL
+    CHECK (doc_type IN ('DRIVING_LICENCE', 'ID_PROOF', 'ADDRESS_PROOF', 'PHOTO')),
+  doc_number VARCHAR(60),
+  expiry_date DATE,
+  file_name VARCHAR(255) NOT NULL,
+  storage_path TEXT NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size_bytes INT NOT NULL CHECK (file_size_bytes > 0 AND file_size_bytes <= 5242880),
+  checksum_sha256 VARCHAR(64),
+  verified BOOLEAN NOT NULL DEFAULT FALSE,
+  verified_by UUID,
+  verified_at TIMESTAMPTZ,
+  uploaded_by UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT instructor_documents_unique_type UNIQUE (instructor_profile_id, doc_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_instructor_documents_user
+  ON onboarding.instructor_documents (user_id, doc_type);
+
+DROP TRIGGER IF EXISTS trg_instructor_documents_updated_at ON onboarding.instructor_documents;
+CREATE TRIGGER trg_instructor_documents_updated_at
+  BEFORE UPDATE ON onboarding.instructor_documents
+  FOR EACH ROW EXECUTE FUNCTION onboarding.set_updated_at();
+
 -- 7. Transactional Outbox (guarantees zero lost domain events during outages)
 CREATE TABLE IF NOT EXISTS onboarding.outbox_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

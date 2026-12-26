@@ -2,7 +2,7 @@
 
 const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { startTestApp } = require('./helpers');
+const { startTestApp, SAMPLE_SIGNUP_DOCS } = require('./helpers');
 const { verifyJwt } = require('../src/modules/auth/crypto');
 const { EVENT_TYPES } = require('../src/events/eventBus');
 const { ROLES } = require('../src/modules/auth/constants');
@@ -51,7 +51,7 @@ describe('Auth & RBAC core flows', () => {
 
   it('rotates refresh tokens and revokes entire family + JWTs on reuse attack', async () => {
     const signup = await ctx.request('POST', '/api/v1/auth/register/self', {
-      body: { email: 'rot@firstgear.in', phone: '+919822222221', fullName: 'Rot User', password: 'StrongPassword@1' },
+      body: { email: 'rot@firstgear.in', phone: '+919822222221', fullName: 'Rot User', password: 'StrongPassword@1', documents: SAMPLE_SIGNUP_DOCS },
     });
     assert.equal(signup.status, 201);
     const rt1 = signup.body.refreshToken;
@@ -154,7 +154,7 @@ describe('Auth & RBAC core flows', () => {
     assert.equal(selfDisable.status, 409);
 
     const self = await ctx.request('POST', '/api/v1/auth/register/self', {
-      body: { email: 'sess@firstgear.in', phone: '+919833333301', fullName: 'Sess User', password: 'StrongPassword@1' },
+      body: { email: 'sess@firstgear.in', phone: '+919833333301', fullName: 'Sess User', password: 'StrongPassword@1', documents: SAMPLE_SIGNUP_DOCS },
     });
     const login2 = await ctx.request('POST', '/api/v1/auth/login', {
       body: { email: 'sess@firstgear.in', password: 'StrongPassword@1' },
@@ -194,7 +194,7 @@ describe('Auth & RBAC core flows', () => {
 
   it('completes forgot-password and single-use reset-password without user enumeration', async () => {
     const signup = await ctx.request('POST', '/api/v1/auth/register/self', {
-      body: { email: 'reset@firstgear.in', phone: '+919844444401', fullName: 'Reset User', password: 'OldPassword@1' },
+      body: { email: 'reset@firstgear.in', phone: '+919844444401', fullName: 'Reset User', password: 'OldPassword@1', documents: SAMPLE_SIGNUP_DOCS },
     });
 
     const known = await ctx.request('POST', '/api/v1/auth/forgot-password', { body: { email: 'reset@firstgear.in' } });
@@ -247,6 +247,7 @@ describe('Auth & RBAC core flows', () => {
         phone: '+919855555501',
         fullName: 'Sneaky User',
         password: 'StrongPassword@1',
+        documents: SAMPLE_SIGNUP_DOCS,
         role: ROLES.ADMIN,
         isActive: true,
         mustChangePassword: false,
@@ -387,13 +388,13 @@ describe('Auth & RBAC core flows', () => {
 
     // Register existing child email so second parent-child signup fails at Step 2
     await ctx.request('POST', '/api/v1/auth/register/self', {
-      body: { email: 'taken@firstgear.in', phone: '+919877777702', fullName: 'Taken', password: 'SelfPassword@1' },
+      body: { email: 'taken@firstgear.in', phone: '+919877777702', fullName: 'Taken', password: 'SelfPassword@1', documents: SAMPLE_SIGNUP_DOCS },
     });
 
     const failedTx = await ctx.request('POST', '/api/v1/auth/register/parent-child', {
       body: {
         parent: { email: 'rollback.parent@firstgear.in', phone: '+919877777703', fullName: 'Rollback Parent', password: 'ParentPassword@1' },
-        child: { email: 'taken@firstgear.in', phone: '+919877777704', fullName: 'Dup Child', password: 'ChildPassword@1' },
+        child: { email: 'taken@firstgear.in', phone: '+919877777704', fullName: 'Dup Child', password: 'ChildPassword@1', documents: SAMPLE_SIGNUP_DOCS },
       },
     });
     assert.equal(failedTx.status, 409);
@@ -405,7 +406,7 @@ describe('Auth & RBAC core flows', () => {
     const ok = await ctx.request('POST', '/api/v1/auth/register/parent-child', {
       body: {
         parent: { email: 'p@firstgear.in', phone: '+919877777710', fullName: 'Father Rao', password: 'ParentPassword@1' },
-        child: { email: 'c@firstgear.in', phone: '+919877777711', fullName: 'Son Rao', password: 'ChildPassword@1' },
+        child: { email: 'c@firstgear.in', phone: '+919877777711', fullName: 'Son Rao', password: 'ChildPassword@1', documents: SAMPLE_SIGNUP_DOCS },
         relationship: 'FATHER',
       },
     });
