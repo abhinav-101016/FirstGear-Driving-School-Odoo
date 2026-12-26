@@ -189,6 +189,9 @@ export const setAdminUserStatus = (userId, isActive) =>
     body: { isActive },
   });
 
+export const getMyChildren = () => apiRequest('/api/v1/auth/links/my-children');
+export const getMyParents = () => apiRequest('/api/v1/auth/links/my-parents');
+
 /* ---- Onboarding & CRM (Module 2) ---- */
 export const listLeads = (params = {}) => {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString();
@@ -219,6 +222,8 @@ export const verifyDocument = (docId, verified = true) =>
     method: 'PATCH',
     body: { verified },
   });
+export const submitESign = (payload) =>
+  apiRequest('/api/documents/e-sign', { method: 'POST', body: payload });
 export const listInstructorProfiles = () => apiRequest('/api/scheduling/instructors');
 export const getMyInstructorProfile = () => apiRequest('/api/instructors/profile');
 export const updateMyInstructorProfile = (payload) =>
@@ -227,12 +232,30 @@ export const upsertInstructorShift = (payload) =>
   apiRequest('/api/scheduling/instructors/shifts', { method: 'POST', body: payload });
 
 /* ---- Scheduling (Module 3) ---- */
+export const checkAvailability = (params = {}) => {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString();
+  return apiRequest(`/api/scheduling/availability${qs ? `?${qs}` : ''}`);
+};
+export const enrollCourse = (payload) =>
+  apiRequest('/api/scheduling/enroll', { method: 'POST', body: payload });
+export const checkExtraAvailable = (params = {}) => {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString();
+  return apiRequest(`/api/scheduling/extra/available${qs ? `?${qs}` : ''}`);
+};
+export const bookExtraLesson = (payload) =>
+  apiRequest('/api/scheduling/extra/book', { method: 'POST', body: payload });
+export const listEnrollments = () => apiRequest('/api/scheduling/enrollments');
 export const listSlots = (params = {}) => {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString();
   return apiRequest(`/api/scheduling/slots${qs ? `?${qs}` : ''}`);
 };
 export const completeSlot = (id, notes) => apiRequest(`/api/scheduling/slots/${id}/complete`, { method: 'PATCH', body: { notes } });
 export const cancelSlot = (id, reason) => apiRequest(`/api/scheduling/slots/${id}/cancel`, { method: 'PATCH', body: { reason } });
+export const rescheduleSlot = (id, payload) =>
+  apiRequest(`/api/scheduling/slots/${encodeURIComponent(id)}/reschedule`, {
+    method: 'PATCH',
+    body: payload,
+  });
 export const reassignSlot = (id, payload) =>
   apiRequest(`/api/scheduling/slots/${encodeURIComponent(id)}/reassign`, {
     method: 'PATCH',
@@ -257,6 +280,14 @@ export const createRtoServiceInvoice = (payload) =>
   apiRequest('/api/v1/billing/invoices/rto-service', { method: 'POST', body: payload });
 export const getLearnerInvoices = (learnerId) =>
   apiRequest(`/api/v1/billing/learners/${encodeURIComponent(learnerId)}/invoices`);
+export const getLearnerBillingSummary = (learnerId) =>
+  apiRequest(`/api/v1/payments/learners/${encodeURIComponent(learnerId)}`);
+export const payLearnerInvoice = (learnerId, payload, idempotencyKey) =>
+  apiRequest(`/api/v1/payments/learners/${encodeURIComponent(learnerId)}`, {
+    method: 'POST',
+    body: payload,
+    headers: { 'idempotency-key': idempotencyKey || `pay-${Date.now()}` },
+  });
 export const recordOfflinePayment = (payload, idempotencyKey) =>
   apiRequest('/api/v1/payments/offline', {
     method: 'POST',
@@ -315,6 +346,9 @@ export const getMockTestQuestions = (limit = 5) =>
   apiRequest(`/api/mock-tests/questions?limit=${limit}`);
 export const submitMockTest = (payload) =>
   apiRequest('/api/mock-tests/submit', { method: 'POST', body: payload });
+export const getLearnerMockTests = (learnerId) =>
+  apiRequest(`/api/mock-tests/learners/${encodeURIComponent(learnerId)}`);
+export const getMockTestReadiness = () => apiRequest('/api/mock-tests/readiness');
 export const listRtoApplications = (stage = '') =>
   apiRequest(`/api/rto/applications${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`);
 export const getRtoAlerts = () => apiRequest('/api/rto/alerts');
@@ -322,6 +356,11 @@ export const createRtoApplication = (payload) =>
   apiRequest('/api/rto/applications', { method: 'POST', body: payload });
 export const updateRtoApplication = (id, payload) =>
   apiRequest(`/api/rto/applications/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload });
+export const getReviewsSummary = () => apiRequest('/api/v1/reviews/summary');
+export const getMyReviews = (learnerId) =>
+  apiRequest(`/api/v1/reviews/mine${learnerId ? `?learnerId=${encodeURIComponent(learnerId)}` : ''}`);
+export const submitReview = (payload) =>
+  apiRequest('/api/v1/reviews', { method: 'POST', body: payload });
 
 /* ---- Audit & Analytics (Module 6 — ADMIN ONLY) ---- */
 export const getAnalyticsDashboard = (range = 'monthly') =>
@@ -358,6 +397,31 @@ export const listAuditLogs = (filters = {}) => {
   if (opts.search) params.set('search', opts.search);
   return apiRequest(`/api/admin/audits?${params.toString()}`);
 };
+
+/* ---- Notifications & Reminders (Module 7) ---- */
+export const getMyInbox = () => apiRequest('/api/notifications/inbox');
+export const markNotificationRead = (id) =>
+  apiRequest(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
+export const getNotificationPrefs = (recipientId) =>
+  apiRequest(`/api/notifications/preferences/${encodeURIComponent(recipientId)}`);
+export const updateNotificationPrefs = (recipientId, payload) =>
+  apiRequest(`/api/notifications/preferences/${encodeURIComponent(recipientId)}`, {
+    method: 'PUT',
+    body: payload,
+  });
+export const listAllNotifications = () => apiRequest('/api/notifications');
+export const getNotificationStats = () => apiRequest('/api/notifications/stats');
+export const retryNotification = (id) =>
+  apiRequest(`/api/notifications/${encodeURIComponent(id)}/retry`, { method: 'POST' });
+export const sendManualNotification = (payload) =>
+  apiRequest('/api/notifications/send', { method: 'POST', body: payload });
+export const listScheduledReminders = () => apiRequest('/api/notifications/reminders');
+export const cancelScheduledReminder = (id) =>
+  apiRequest(`/api/notifications/reminders/${encodeURIComponent(id)}/cancel`, { method: 'PATCH' });
+export const processNotificationsNow = () =>
+  apiRequest('/api/notifications/process-now', { method: 'POST' });
+export const triggerInstructorLeave = (payload) =>
+  apiRequest('/api/scheduling/events/instructor-leave', { method: 'POST', body: payload });
 
 /* ---- Helpers ---- */
 export function checkBillingAccess(role) {

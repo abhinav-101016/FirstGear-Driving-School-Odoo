@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  Bell,
   Car,
   ChevronDown,
   ChevronRight,
@@ -17,6 +18,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import PasswordInput from './PasswordInput.jsx';
+import NotificationsPanel from './NotificationsPanel.jsx';
 import {
   approveInstructorPayout,
   createBillingPackage,
@@ -46,6 +48,7 @@ const ADMIN_TABS = [
   { id: 'staff', label: 'Staff & Users', icon: UserPlus },
   { id: 'payroll', label: 'Payroll', icon: Wallet },
   { id: 'fleet', label: 'Fleet', icon: Car },
+  { id: 'notifications', label: 'Alerts & Queue', icon: Bell },
   { id: 'audits', label: 'Audit Log', icon: FileText },
 ];
 
@@ -205,6 +208,8 @@ export default function AdminDashboard({
       } else if (tab === 'audits') {
         const res = await listAuditLogs(auditFilters);
         setAudits(res?.data || []);
+      } else if (tab === 'notifications') {
+        // NotificationsPanel manages its own live state
       }
     } catch (err) {
       setBanner({ type: 'error', text: err.message || 'Request failed.' });
@@ -1361,7 +1366,10 @@ export default function AdminDashboard({
             </>
           )}
 
-          {/* ================= 6. IMMUTABLE AUDIT LOG ================= */}
+          {/* ================= 6. ALERTS & NOTIFICATION QUEUE ================= */}
+          {tab === 'notifications' && <NotificationsPanel onNotify={onNotify} />}
+
+          {/* ================= 7. IMMUTABLE AUDIT LOG ================= */}
           {tab === 'audits' && (
             <div className="fg-ops-panel">
               <div className="fg-ops-panel-head">

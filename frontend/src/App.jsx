@@ -15,6 +15,7 @@ import AdminDashboard from './components/AdminDashboard.jsx';
 import FleetDashboard from './components/FleetDashboard.jsx';
 import OfficeStaffDashboard from './components/OfficeStaffDashboard.jsx';
 import InstructorDashboard from './components/InstructorDashboard.jsx';
+import UserDashboard from './components/UserDashboard.jsx';
 import RoleWorkspace from './components/RoleWorkspace.jsx';
 import {
   checkGatewayHealth,
@@ -235,6 +236,18 @@ export default function App() {
         />
       ) : authUser.role === 'INSTRUCTOR' ? (
         <InstructorDashboard
+          key={authUser.id}
+          authUser={authUser}
+          activeTab={activeTab}
+          gatewayOnline={gatewayOnline}
+          onSelectTab={setActiveTab}
+          onUpdateUser={(patch) => setAuthUser((prev) => (prev ? { ...prev, ...patch } : prev))}
+          onGoHome={() => setShowLandingView(true)}
+          onLogout={handleLogout}
+          onNotify={setToast}
+        />
+      ) : ['SELF', 'PARENT', 'CHILD'].includes(authUser.role) ? (
+        <UserDashboard
           key={authUser.id}
           authUser={authUser}
           activeTab={activeTab}

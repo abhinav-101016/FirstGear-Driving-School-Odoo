@@ -150,6 +150,7 @@ async function projectEventToMetrics(client, event, metricDate) {
       }
       break;
 
+    case 'rto.test_passed':
     case 'fleet.rto.test_passed': {
       const isFirstTry = Number(payload.attemptNumber || 1) === 1;
       await client.query(
@@ -164,6 +165,7 @@ async function projectEventToMetrics(client, event, metricDate) {
       break;
     }
 
+    case 'rto.test_failed':
     case 'fleet.rto.test_failed':
       await client.query(
         `UPDATE audit.daily_metrics SET rto_tests_taken = rto_tests_taken + 1 WHERE metric_date = $1`,

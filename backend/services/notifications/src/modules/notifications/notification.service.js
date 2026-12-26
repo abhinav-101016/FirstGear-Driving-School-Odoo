@@ -2,6 +2,7 @@ import { env } from '../../config/env.js';
 import { pool, withTransaction } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import {
+  DEFAULT_TEMPLATES,
   isChannelAllowed,
   mapDomainEventToNotifications,
   renderTemplate,
@@ -14,7 +15,12 @@ async function fetchTemplate(templateCode, client) {
     `SELECT * FROM notifications.notification_templates WHERE template_code = $1 AND is_active = TRUE`,
     [templateCode]
   );
-  return rows[0] || null;
+  if (rows[0]) return rows[0];
+  // Graceful fallback to built-in DEFAULT_TEMPLATES if DB table is not seeded yet
+  const fallback = DEFAULT_TEMPLATES.find((t) => t.templateCode === templateCode);
+  return fallback
+    ? { subject: fallback.subject, body_template: fallback.bodyTemplate }
+    : null;
 }
 
 async function fetchPreferences(recipientId, client) {

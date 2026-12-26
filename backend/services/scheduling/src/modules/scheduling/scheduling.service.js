@@ -99,6 +99,9 @@ export async function findConstantAvailability(query) {
  * Atomic transaction: create enrollment + bulk-insert all COURSE slots (10/20/30 days).
  */
 export async function enrollLearner(input, actor) {
+  // Enforce RBAC ownership: PARENT can only enroll linked children; SELF only self; CHILD blocked at route
+  assertLearnerAccess(actor, input.learnerId);
+
   const catalog = COURSE_CATALOG[input.courseType];
   if (!catalog) {
     throw new AppError(`Unknown course type: ${input.courseType}`, 400, 'INVALID_COURSE_TYPE');
@@ -276,6 +279,7 @@ export async function enrollLearner(input, actor) {
       enrollmentId: enrollment.id,
       learnerId: enrollment.learner_id,
       learnerName: enrollment.learner_name,
+      parentUserId: actor?.role === ROLES.PARENT ? actor.userId : null,
       courseType: enrollment.course_type,
       vehicleType: enrollment.vehicle_type,
       primaryInstructorId: instructor.instructor_id,

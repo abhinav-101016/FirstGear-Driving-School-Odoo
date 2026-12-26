@@ -126,7 +126,6 @@ export function enrichRtoApplication(row, today = todayInIst()) {
  */
 export function suggestNextCourse(courseType) {
   if (courseType === 'TWO_WHEELER') return 'CAR_LEARNER';
-  if (courseType === 'CAR_LEARNER') return 'CAR_PLUS_LICENCE';
   return 'REFRESHER';
 }
 
