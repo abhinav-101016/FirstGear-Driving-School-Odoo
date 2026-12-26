@@ -4,7 +4,6 @@ import {
   Bell,
   CheckCircle2,
   ClipboardCheck,
-  Home,
   IndianRupee,
   LogOut,
   Plus,
@@ -669,9 +668,6 @@ export default function OfficeStaffDashboard({
             </div>
           </div>
           <div className="fg-ops-sb-actions">
-            <button type="button" className="fg-ops-sb-btn" onClick={onGoHome}>
-              <Home size={12} /> Site
-            </button>
             <button type="button" className="fg-ops-sb-btn" onClick={onLogout}>
               <LogOut size={12} /> Sign out
             </button>

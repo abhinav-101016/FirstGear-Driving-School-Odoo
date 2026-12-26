@@ -3,9 +3,9 @@ import {
   AlertTriangle,
   Award,
   Bell,
+  BookOpen,
   Calendar,
   FileCheck2,
-  Home,
   IndianRupee,
   LogOut,
   RefreshCw,
@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import PasswordInput from './PasswordInput.jsx';
+import CoursePlanView from './CoursePlanView.jsx';
 import {
   bookExtraLesson,
   cancelSlot,
@@ -101,6 +102,7 @@ export default function UserDashboard({
             { id: 'progress', label: 'Skill Progress', icon: TrendingUp },
           ]),
       ...(isParent ? [{ id: 'instructors', label: 'Instructors', icon: Users }] : []),
+      { id: 'courses', label: 'Course Plan', icon: BookOpen },
       { id: 'mockTest', label: 'LL Mock Test', icon: Award },
       { id: 'rto', label: isParent ? 'RTO Status' : 'RTO Dates', icon: ShieldCheck },
       { id: 'documents', label: 'Documents', icon: FileCheck2 },
@@ -782,9 +784,6 @@ export default function UserDashboard({
             </div>
           </div>
           <div className="fg-ops-sb-actions">
-            <button type="button" className="fg-ops-sb-btn" onClick={onGoHome}>
-              <Home size={12} /> Site
-            </button>
             <button type="button" className="fg-ops-sb-btn" onClick={onLogout}>
               <LogOut size={12} /> Sign out
             </button>
@@ -1055,6 +1054,17 @@ export default function UserDashboard({
           )}
 
           {/* ================= 2. INSTRUCTORS ================= */}
+          {tab === 'courses' && (
+            <CoursePlanView
+              learnerId={activeLearnerId || authUser.id}
+              learnerName={activeLearnerName}
+              isChild={isChild}
+              isParent={isParent}
+              onBanner={setBanner}
+              onNotify={onNotify}
+            />
+          )}
+
           {tab === 'instructors' && (
             <div className="fg-ops-panel">
               <div className="fg-ops-panel-head">

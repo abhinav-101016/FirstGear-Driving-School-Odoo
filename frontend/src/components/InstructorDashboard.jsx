@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Calendar,
   CheckCircle2,
   ClipboardCheck,
-  Home,
   LogOut,
   RefreshCw,
   Search,
@@ -13,6 +13,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import PasswordInput from './PasswordInput.jsx';
+import CourseBuilderPanel from './CourseBuilderPanel.jsx';
 import {
   changePassword,
   completeSlot,
@@ -30,6 +31,7 @@ import {
 
 const INSTRUCTOR_TABS = [
   { id: 'schedule', label: 'My Schedule', icon: Calendar },
+  { id: 'courses', label: 'Course Builder', icon: BookOpen },
   { id: 'skills', label: 'Skill Logger', icon: ClipboardCheck },
   { id: 'breakdown', label: 'Breakdowns', icon: Wrench },
   { id: 'payout', label: 'Payouts', icon: Wallet },
@@ -428,9 +430,6 @@ export default function InstructorDashboard({
             </div>
           </div>
           <div className="fg-ops-sb-actions">
-            <button type="button" className="fg-ops-sb-btn" onClick={onGoHome}>
-              <Home size={12} /> Site
-            </button>
             <button type="button" className="fg-ops-sb-btn" onClick={onLogout}>
               <LogOut size={12} /> Sign out
             </button>
@@ -822,6 +821,10 @@ export default function InstructorDashboard({
           )}
 
           {/* ================= 4. HOURS & PAYOUTS ================= */}
+          {tab === 'courses' && (
+            <CourseBuilderPanel onBanner={setBanner} onNotify={onNotify} />
+          )}
+
           {tab === 'payout' && (
             <>
               <section className="fg-ops-strip">

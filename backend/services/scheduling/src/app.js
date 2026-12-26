@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { checkDbHealth } from './config/db.js';
 import { eventBus } from './events/eventBus.js';
 import schedulingRoutes from './modules/scheduling/scheduling.routes.js';
+import courseRoutes from './modules/courses/courses.routes.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -39,6 +40,7 @@ export function createApp() {
   app.get('/health', healthHandler);
   app.get('/api/scheduling/health', healthHandler);
 
+  app.use('/api/scheduling/courses', courseRoutes);
   app.use('/api/scheduling', schedulingRoutes);
 
   app.use(notFoundHandler);
