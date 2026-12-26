@@ -4,6 +4,7 @@ import {
   Bell,
   CheckCircle2,
   ClipboardCheck,
+  ExternalLink,
   IndianRupee,
   LogOut,
   Plus,
@@ -11,21 +12,25 @@ import {
   Search,
   ShieldCheck,
   UserCheck,
+  UserCog,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import {
+  changePassword,
   convertLead,
   createCourseInvoice,
   createExtraLessonInvoice,
   createRtoApplication,
   createRtoServiceInvoice,
   evaluateCandidate,
+  fetchUserDocuments,
   getLearnerById,
   getLearnerInvoices,
   getMockTestReadiness,
   getRtoAlerts,
+  listAdminUsers,
   listBillingPackages,
   listEvaluations,
   listInstructorProfiles,
@@ -40,8 +45,10 @@ import {
   updateRtoApplication,
   upsertInstructorShift,
   verifyDocument,
+  verifyUserDocument,
 } from '../lib/api.js';
 import NotificationsPanel from './NotificationsPanel.jsx';
+import PasswordInput from './PasswordInput.jsx';
 
 const STAFF_TABS = [
   { id: 'enquiries', label: 'Enquiries', icon: UserPlus },
@@ -51,6 +58,7 @@ const STAFF_TABS = [
   { id: 'rto', label: 'RTO Pipeline', icon: ShieldCheck },
   { id: 'billing', label: 'Fees & Dues', icon: IndianRupee },
   { id: 'notifications', label: 'Alerts & Queue', icon: Bell },
+  { id: 'account', label: 'Account', icon: UserCog },
 ];
 
 const LEAD_SOURCES = ['PHONE', 'WALK_IN', 'WHATSAPP', 'WEBSITE', 'REFERRAL'];
@@ -91,6 +99,7 @@ export default function OfficeStaffDashboard({
   activeTab,
   gatewayOnline,
   onSelectTab,
+  onUpdateUser,
   onGoHome,
   onLogout,
   onNotify,
@@ -100,6 +109,7 @@ export default function OfficeStaffDashboard({
 
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState(null);
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
 
   // Enquiries / Leads
   const [leads, setLeads] = useState([]);
@@ -398,15 +408,91 @@ export default function OfficeStaffDashboard({
     setBanner(null);
     try {
       const res = await getLearnerById(id);
-      setSelectedLearner(res?.data || null);
+      const learner = res?.data || null;
+      if (!learner) {
+        setSelectedLearner(null);
+        return;
+      }
+
+      const onbDocs = (learner.documents || []).map((d) => ({ ...d, _source: 'ONBOARDING' }));
+      let authDocs = [];
+      let matchedAuthUser = null;
+      let passwordGateHit = false;
+
+      let authUserId = learner.user_id || learner.userId || null;
+      if (!authUserId) {
+        try {
+          const usersRes = await listAdminUsers({ limit: 100 });
+          const allUsers = usersRes?.items || usersRes?.users || usersRes?.data || [];
+          const lEmail = (learner.email || '').trim().toLowerCase();
+          const lPhone = (learner.phone || '').replace(/\D/g, '').slice(-10);
+          const lName = (learner.full_name || learner.fullName || '').trim().toLowerCase();
+          matchedAuthUser =
+            allUsers.find((u) => lEmail && (u.email || '').trim().toLowerCase() === lEmail) ||
+            allUsers.find((u) => lPhone && (u.phone || '').replace(/\D/g, '').slice(-10) === lPhone) ||
+            allUsers.find((u) => lName && (u.fullName || u.full_name || '').trim().toLowerCase() === lName) ||
+            null;
+          authUserId = matchedAuthUser?.id || null;
+        } catch (uErr) {
+          if (uErr.code === 'PASSWORD_CHANGE_REQUIRED') {
+            passwordGateHit = true;
+          }
+        }
+      }
+
+      if (authUserId) {
+        try {
+          const uDocsRes = await fetchUserDocuments(authUserId);
+          authDocs = (uDocsRes?.documents || []).map((d) => ({ ...d, _source: 'SIGNUP' }));
+        } catch (dErr) {
+          if (dErr.code === 'PASSWORD_CHANGE_REQUIRED') {
+            passwordGateHit = true;
+          }
+        }
+      }
+
+      if (passwordGateHit) {
+        setBanner({
+          type: 'error',
+          text: 'Please change your temporary password in the Account tab to view and verify learner signup documents.',
+        });
+      }
+
+      setSelectedLearner({
+        ...learner,
+        _authLoginId: matchedAuthUser?.loginId || null,
+        documents: [...authDocs, ...onbDocs],
+      });
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
     }
   };
 
-  const handleVerifyDoc = async (docId, verified) => {
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      setBanner({ type: 'error', text: 'New passwords do not match.' });
+      return;
+    }
+    setBanner(null);
     try {
-      await verifyDocument(docId, verified);
+      await changePassword(pwForm.currentPassword, pwForm.newPassword);
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      onUpdateUser?.({ mustChangePassword: false });
+      setBanner({ type: 'ok', text: 'Password updated! You can now view and verify learner signup documents.' });
+      onNotify?.('Password changed successfully.');
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleVerifyDoc = async (doc, verified) => {
+    try {
+      if (doc._source === 'SIGNUP') {
+        await verifyUserDocument(doc.id, verified);
+      } else {
+        await verifyDocument(doc.id, verified);
+      }
       onNotify?.(`Document ${verified ? 'verified' : 'marked pending'}.`);
       if (selectedLearner?.id) handleOpenLearner(selectedLearner.id);
     } catch (err) {
@@ -1030,7 +1116,12 @@ export default function OfficeStaffDashboard({
               {selectedLearner && (
                 <div className="fg-ops-panel">
                   <div className="fg-ops-panel-head">
-                    <h2 className="fg-ops-panel-title">Document Vault — {selectedLearner.full_name || selectedLearner.fullName}</h2>
+                    <div>
+                      <h2 className="fg-ops-panel-title">Document Vault — {selectedLearner.full_name || selectedLearner.fullName}</h2>
+                      {selectedLearner._authLoginId && (
+                        <span className="fg-ops-panel-meta">Linked account: {selectedLearner._authLoginId}</span>
+                      )}
+                    </div>
                     <button type="button" className="fg-ops-btn is-sm" onClick={() => setSelectedLearner(null)}><X size={12} /> Close</button>
                   </div>
                   <div className="fg-ops-table-wrap">
@@ -1040,18 +1131,42 @@ export default function OfficeStaffDashboard({
                         {(selectedLearner.documents || []).length === 0 ? (
                           <tr><td colSpan={4} className="fg-ops-empty-row">No documents uploaded yet.</td></tr>
                         ) : (
-                          selectedLearner.documents.map((doc) => (
-                            <tr key={doc.id}>
-                              <td><strong>{doc.doc_type || doc.docType}</strong></td>
+                          selectedLearner.documents.map((doc) => {
+                            const docUrl = doc.storagePath || doc.storage_path || '';
+                            const isViewableUrl = /^https?:\/\//i.test(docUrl);
+                            return (
+                            <tr key={`${doc._source || 'doc'}-${doc.id}`}>
+                              <td>
+                                <strong>{(doc.doc_type || doc.docType || '').replace(/_/g, ' ')}</strong>
+                                {(doc.file_name || doc.fileName) && (
+                                  <div style={{ fontSize: 11.5, color: '#6b7280' }}>{doc.file_name || doc.fileName}</div>
+                                )}
+                              </td>
                               <td><span className={`fg-ops-tag ${doc.verified ? 'is-ok' : 'is-warn'}`}>{doc.verified ? 'Verified' : 'Pending'}</span></td>
                               <td className="fg-ops-num">{shortDate(doc.created_at || doc.createdAt)}</td>
                               <td className="is-r">
-                                <button type="button" className="fg-ops-btn is-sm" onClick={() => handleVerifyDoc(doc.id, !doc.verified)}>
-                                  <CheckCircle2 size={12} /> {doc.verified ? 'Unverify' : 'Verify'}
-                                </button>
+                                <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                                  {isViewableUrl ? (
+                                    <a
+                                      href={docUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="fg-ops-btn is-sm"
+                                      style={{ textDecoration: 'none' }}
+                                    >
+                                      <ExternalLink size={12} /> View
+                                    </a>
+                                  ) : (
+                                    <span className="fg-ops-tag" title="Uploaded before Cloudinary was enabled">No preview</span>
+                                  )}
+                                  <button type="button" className="fg-ops-btn is-sm" onClick={() => handleVerifyDoc(doc, !doc.verified)}>
+                                    <CheckCircle2 size={12} /> {doc.verified ? 'Unverify' : 'Verify'}
+                                  </button>
+                                </div>
                               </td>
                             </tr>
-                          ))
+                            );
+                          })
                         )}
                       </tbody>
                     </table>
@@ -1511,6 +1626,46 @@ export default function OfficeStaffDashboard({
                 )}
               </div>
             </>
+          )}
+          {/* ================= 8. ACCOUNT / PASSWORD ================= */}
+          {tab === 'account' && (
+            <div className="fg-ops-panel" style={{ maxWidth: 480 }}>
+              <div className="fg-ops-panel-head">
+                <h2 className="fg-ops-panel-title">Change Password</h2>
+                {authUser.mustChangePassword && (
+                  <span className="fg-ops-tag is-warn">Required</span>
+                )}
+              </div>
+              <div className="fg-ops-panel-body">
+                <form className="fg-ops-form-stack" onSubmit={handleChangePassword}>
+                  <div className="fg-ops-field">
+                    <label>Current Password *</label>
+                    <PasswordInput
+                      value={pwForm.currentPassword}
+                      onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="fg-ops-field">
+                    <label>New Password *</label>
+                    <PasswordInput
+                      value={pwForm.newPassword}
+                      onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="fg-ops-field">
+                    <label>Confirm New Password *</label>
+                    <PasswordInput
+                      value={pwForm.confirmPassword}
+                      onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <button type="submit" className="fg-ops-btn is-primary">Update Password</button>
+                </form>
+              </div>
+            </div>
           )}
         </main>
       </div>

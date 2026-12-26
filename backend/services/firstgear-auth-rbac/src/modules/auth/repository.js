@@ -852,10 +852,10 @@ class PgAuthRepository {
   async verifyUserDocument(id, { verified, verifiedBy }) {
     const { rows } = await this.client.query(
       `UPDATE auth.user_documents
-       SET verified = $2,
-           verified_by = CASE WHEN $2 THEN $3 ELSE NULL END,
-           verified_at = CASE WHEN $2 THEN NOW() ELSE NULL END
-       WHERE id = $1
+       SET verified = $2::boolean,
+           verified_by = CASE WHEN $2::boolean THEN $3::uuid ELSE NULL END,
+           verified_at = CASE WHEN $2::boolean THEN NOW() ELSE NULL END
+       WHERE id = $1::uuid
        RETURNING *`,
       [id, Boolean(verified), verifiedBy || null]
     );

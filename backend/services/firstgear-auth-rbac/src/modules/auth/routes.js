@@ -93,7 +93,7 @@ function registerAuthRoutes(router, { authService, gateway }) {
     '/api/v1/auth/admin/users',
     authenticate,
     gateway.requirePasswordChanged,
-    authorize(ROLES.ADMIN),
+    authorize(ROLES.ADMIN, ROLES.OFFICE_STAFF),
     async (req, res) => {
       let isActive = null;
       if (req.query.isActive === 'true') isActive = true;
@@ -185,6 +185,25 @@ function registerAuthRoutes(router, { authService, gateway }) {
     async (req, res) => {
       const children = await authService.getChildrenForParent(req.user.userId);
       res.json(200, { children });
+    }
+  );
+
+  router.post(
+    '/api/v1/auth/links/my-children',
+    authenticate,
+    gateway.requirePasswordChanged,
+    authorize(ROLES.PARENT),
+    async (req, res) => {
+      const result = await authService.addChildForParent({
+        parentUserId: req.user.userId,
+        child: req.body?.child || req.body,
+        relationship: req.body?.relationship,
+        documents: req.body?.documents,
+        userAgent: req.headers['user-agent'] || null,
+        ipAddress: req.ip || null,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(201, result);
     }
   );
 

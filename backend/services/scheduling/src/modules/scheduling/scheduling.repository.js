@@ -425,6 +425,37 @@ export async function listAllVehicles(client) {
   return rows;
 }
 
+export async function upsertVehicle(v, client) {
+  const { rows } = await getExecutor(client).query(
+    `
+    INSERT INTO scheduling.vehicles (
+      vehicle_id, registration_no, label, vehicle_type, transmission, dual_control, status, is_active
+    )
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+    ON CONFLICT (vehicle_id) DO UPDATE SET
+      registration_no = EXCLUDED.registration_no,
+      label = EXCLUDED.label,
+      vehicle_type = EXCLUDED.vehicle_type,
+      transmission = EXCLUDED.transmission,
+      dual_control = EXCLUDED.dual_control,
+      status = EXCLUDED.status,
+      is_active = EXCLUDED.is_active
+    RETURNING *
+    `,
+    [
+      v.vehicleId,
+      v.registrationNo,
+      v.label,
+      v.vehicleType,
+      v.transmission || 'MANUAL',
+      v.dualControl !== false,
+      v.status || 'AVAILABLE',
+      v.isActive !== false && v.status !== 'RETIRED',
+    ]
+  );
+  return rows[0];
+}
+
 export async function updateVehicleStatus(vehicleId, status, client) {
   const { rows } = await getExecutor(client).query(
     `

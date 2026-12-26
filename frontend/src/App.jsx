@@ -230,6 +230,7 @@ export default function App() {
           activeTab={activeTab}
           gatewayOnline={gatewayOnline}
           onSelectTab={setActiveTab}
+          onUpdateUser={(patch) => setAuthUser((prev) => (prev ? { ...prev, ...patch } : prev))}
           onGoHome={() => setShowLandingView(true)}
           onLogout={handleLogout}
           onNotify={setToast}

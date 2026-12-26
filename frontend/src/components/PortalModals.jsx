@@ -190,6 +190,7 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
   const [phone, setPhone] = useState('');
   const [childName, setChildName] = useState('');
   const [childPhone, setChildPhone] = useState('');
+  const [childEmail, setChildEmail] = useState('');
   const [childPassword, setChildPassword] = useState('');
   const [idProofFile, setIdProofFile] = useState(null);
   const [idDocNumber, setIdDocNumber] = useState('');
@@ -248,6 +249,7 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
         child: {
           fullName: childName.trim(),
           phone: childPhone.trim(),
+          ...(childEmail.trim() ? { email: childEmail.trim() } : {}),
           password: childPassword,
           documents,
         },
@@ -334,6 +336,7 @@ function SignUpModal({ initialAccountType = 'self', onLogin, onSwitchToLogin, on
           <div className="fg-field"><label>Parent Password</label><PasswordInput className="fg-input" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>
           <div className="fg-field"><label>Child Name</label><input className="fg-input" value={childName} onChange={(e) => setChildName(e.target.value)} required /></div>
           <div className="fg-field"><label>Child Phone</label><input className="fg-input" value={childPhone} onChange={(e) => setChildPhone(e.target.value)} required /></div>
+          <div className="fg-field"><label>Child Email (optional — for email login)</label><input type="email" className="fg-input" placeholder="e.g. loki@gmail.com" value={childEmail} onChange={(e) => setChildEmail(e.target.value)} /></div>
           <div className="fg-field"><label>Child Password</label><PasswordInput className="fg-input" value={childPassword} onChange={(e) => setChildPassword(e.target.value)} required /></div>
           {renderDocFields("Child Learner's")}
           <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Creating...' : 'Create Parent + Child Accounts'}</button>

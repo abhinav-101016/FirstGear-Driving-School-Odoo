@@ -5,6 +5,7 @@ import { withTransaction } from '../../config/db.js';
 import { ROLES } from '../../config/constants.js';
 import { AppError, asyncHandler } from '../../middleware/error.middleware.js';
 import { baseUploadDir } from '../../middleware/upload.middleware.js';
+import { isCloudinaryConfigured, uploadToCloudinary } from '../../utils/cloudinary.js';
 import * as instructorRepo from './instructor.repo.js';
 
 const ALLOWED_INSTRUCTOR_DOC_TYPES = new Set([
@@ -58,7 +59,20 @@ export const uploadInstructorDocument = asyncHandler(async (req, res) => {
 
   const buf = await fs.readFile(file.path);
   const checksumSha256 = crypto.createHash('sha256').update(buf).digest('hex');
-  const storagePath = path.relative(baseUploadDir, file.path).replaceAll('\\', '/');
+  let storagePath = path.relative(baseUploadDir, file.path).replaceAll('\\', '/');
+  if (isCloudinaryConfigured()) {
+    const uploaded = await uploadToCloudinary({
+      buffer: buf,
+      mimeType: file.mimetype,
+      fileName: file.originalname,
+      subFolder: `instructors/${targetUserId}`,
+      publicPrefix: docType,
+    });
+    if (uploaded?.secureUrl) {
+      storagePath = uploaded.secureUrl;
+      await unlinkSafe(file.path);
+    }
+  }
 
   const saved = await withTransaction((client) =>
     instructorRepo.upsertInstructorDocument(client, {

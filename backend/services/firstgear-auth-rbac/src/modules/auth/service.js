@@ -10,6 +10,7 @@ const {
   UnauthorizedError,
 } = require('../../utils/errors');
 const { EVENT_TYPES } = require('../../events/eventBus');
+const { resolveDocumentStoragePath } = require('../../utils/cloudinary');
 const { ROLES, ALL_ROLES, LEARNER_REQUIRED_DOC_TYPES } = require('./constants');
 const {
   hashPassword,
@@ -179,7 +180,12 @@ class AuthService {
       ? validatePasswordStrength(password, 'Temporary password')
       : generateTempPassword(14);
     const passwordHash = await hashPassword(tempPassword);
-    const prefix = staffRole === ROLES.FIELD_STAFF ? 'FG-FLD' : 'FG-OFF';
+    const prefix =
+      staffRole === ROLES.FIELD_STAFF
+        ? 'FG-FLD'
+        : staffRole === ROLES.FLEET_STAFF
+          ? 'FG-FLT'
+          : 'FG-OFF';
 
     const user = await this.repo.createUser({
       loginId: generateLoginId(prefix),
@@ -522,12 +528,19 @@ class AuthService {
         createdBy: actor?.userId || null,
       });
 
+      const rawDocs = Array.isArray(input.documents) ? input.documents : [];
       const savedDocs = [];
-      for (const doc of validatedDocs) {
+      for (let i = 0; i < validatedDocs.length; i += 1) {
+        const doc = validatedDocs[i];
+        const storagePath = await resolveDocumentStoragePath({
+          rawDoc: rawDocs[i] || null,
+          validatedDoc: doc,
+          userId: createdUser.id,
+        });
         const stored = await tx.upsertUserDocument({
           userId: createdUser.id,
           ...doc,
-          storagePath: `uploads/${createdUser.id}/${doc.docType.toLowerCase()}-${doc.fileName}`,
+          storagePath,
           uploadedBy: actor?.userId || createdUser.id,
         });
         savedDocs.push(stored);
@@ -633,12 +646,21 @@ class AuthService {
         createdBy: actor?.userId || null,
       });
 
+      const rawChildDocs = Array.isArray(input.child.documents ?? input.documents)
+        ? (input.child.documents ?? input.documents)
+        : [];
       const savedDocs = [];
-      for (const doc of childDocs) {
+      for (let i = 0; i < childDocs.length; i += 1) {
+        const doc = childDocs[i];
+        const storagePath = await resolveDocumentStoragePath({
+          rawDoc: rawChildDocs[i] || null,
+          validatedDoc: doc,
+          userId: childUser.id,
+        });
         const stored = await tx.upsertUserDocument({
           userId: childUser.id,
           ...doc,
-          storagePath: `uploads/${childUser.id}/${doc.docType.toLowerCase()}-${doc.fileName}`,
+          storagePath,
           uploadedBy: actor?.userId || parentUser.id,
         });
         savedDocs.push(stored);
@@ -742,6 +764,98 @@ class AuthService {
       }
     }
     return children;
+  }
+
+  /**
+   * Allow an authenticated PARENT to add an additional child account (creating child login credentials
+   * linked to this parent) and return a refreshed parent token containing all linkedLearnerIds.
+   */
+  async addChildForParent({ parentUserId, child, relationship, documents = [], userAgent = null, ipAddress = null }) {
+    const parentUser = await this.repo.findUserById(parentUserId);
+    if (!parentUser || parentUser.role !== ROLES.PARENT) {
+      throw new ForbiddenError('Only parent accounts can add dependent children', 'FORBIDDEN');
+    }
+    if (!child || typeof child !== 'object') {
+      throw new BadRequestError('Child details are required', 'CHILD_DETAILS_REQUIRED');
+    }
+
+    const childEmail = normalizeEmail(child.email);
+    const childPhone = normalizePhone(child.phone);
+    requireContact(childEmail, childPhone, 'Child account');
+    const childName = normalizeFullName(child.fullName, 'Child name');
+    const childPassword = validatePasswordStrength(child.password, 'Child password');
+    const rel = validateRelationship(relationship || child.relationship || 'PARENT');
+
+    if (parentUser.email && childEmail && parentUser.email === childEmail) {
+      throw new BadRequestError('Child must use a different email address than the parent', 'DUPLICATE_PARENT_CHILD_CONTACT');
+    }
+    if (parentUser.phone && childPhone && parentUser.phone === childPhone) {
+      throw new BadRequestError('Child must use a different phone number than the parent', 'DUPLICATE_PARENT_CHILD_CONTACT');
+    }
+
+    const rawChildDocs = Array.isArray(child.documents ?? documents) ? (child.documents ?? documents) : [];
+    const childDocs = rawChildDocs.length
+      ? validateSignupDocuments(rawChildDocs, { requiredTypes: [], label: 'Child document' })
+      : [];
+
+    const childHash = await hashPassword(childPassword);
+
+    const created = await this.repo.withTransaction(async (tx) => {
+      const childUser = await tx.createUser({
+        loginId: generateLoginId('FG-CHD'),
+        email: childEmail,
+        phone: childPhone,
+        fullName: childName,
+        passwordHash: childHash,
+        role: ROLES.CHILD,
+        isActive: true,
+        mustChangePassword: false,
+        profileComplete: true,
+        createdBy: parentUser.id,
+      });
+
+      const link = await tx.createParentChildLink({
+        parentUserId: parentUser.id,
+        childUserId: childUser.id,
+        relationship: rel,
+        isPrimary: true,
+        createdBy: parentUser.id,
+      });
+
+      const savedDocs = [];
+      for (let i = 0; i < childDocs.length; i += 1) {
+        const doc = childDocs[i];
+        const storagePath = await resolveDocumentStoragePath({
+          rawDoc: rawChildDocs[i] || null,
+          validatedDoc: doc,
+          userId: childUser.id,
+        });
+        const stored = await tx.upsertUserDocument({
+          userId: childUser.id,
+          ...doc,
+          storagePath,
+          uploadedBy: parentUser.id,
+        });
+        savedDocs.push(stored);
+      }
+
+      return { childUser, link, documents: savedDocs };
+    });
+
+    const parentAuth = await this._issueTokenPair(parentUser, { userAgent, ipAddress });
+
+    this._emit(
+      EVENT_TYPES.PARENT_CHILD_LINKED,
+      { linkId: created.link.id, parentUserId: parentUser.id, childUserId: created.childUser.id, relationship: rel },
+      { actorId: parentUser.id, ipAddress }
+    );
+
+    return {
+      child: sanitizeUser(created.childUser, { linkedParentIds: [parentUser.id] }),
+      link: created.link,
+      documents: created.documents,
+      parentAuth,
+    };
   }
 
   async getParentsForChild(childUserId) {
@@ -900,10 +1014,15 @@ class AuthService {
     }
 
     const validated = validateDocument(document, { label: `${target.role} document` });
+    const storagePath = await resolveDocumentStoragePath({
+      rawDoc: document,
+      validatedDoc: validated,
+      userId: cleanUserId,
+    });
     const stored = await this.repo.upsertUserDocument({
       userId: cleanUserId,
       ...validated,
-      storagePath: `uploads/${cleanUserId}/${validated.docType.toLowerCase()}-${validated.fileName}`,
+      storagePath,
       uploadedBy: actor.userId,
     });
     return stored;

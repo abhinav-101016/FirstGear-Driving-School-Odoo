@@ -28,7 +28,41 @@ export function clearStoredSession() {
   localStorage.removeItem(STORAGE_KEY);
 }
 
-async function apiRequest(path, { method = 'GET', body, token, headers = {}, timeoutMs = 8000 } = {}) {
+let refreshPromise = null;
+
+async function tryRefreshSession() {
+  if (refreshPromise) return refreshPromise;
+  const session = getStoredSession();
+  if (!session?.refreshToken) return null;
+
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (!data?.accessToken) return null;
+      const nextSession = {
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken || session.refreshToken,
+        user: data.user || session.user,
+      };
+      setStoredSession(nextSession);
+      return nextSession;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+async function apiRequest(path, { method = 'GET', body, token, headers = {}, timeoutMs = 8000, _retried = false } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -57,6 +91,22 @@ async function apiRequest(path, { method = 'GET', body, token, headers = {}, tim
     }
     if (!res.ok) {
       const msg = payload?.error?.message || payload?.message || `Request failed (HTTP ${res.status})`;
+      // Auto-rotate expired access token once using stored refreshToken (deduplicated)
+      if (
+        res.status === 401 &&
+        !_retried &&
+        !token &&
+        !path.startsWith('/api/v1/auth/login') &&
+        !path.startsWith('/api/v1/auth/refresh') &&
+        !path.startsWith('/api/v1/auth/logout') &&
+        /expired/i.test(msg)
+      ) {
+        const refreshed = await tryRefreshSession();
+        if (refreshed?.accessToken) {
+          clearTimeout(timer);
+          return apiRequest(path, { method, body, token, headers, timeoutMs, _retried: true });
+        }
+      }
       const err = new Error(msg);
       err.status = res.status;
       err.code = payload?.error?.code || 'API_ERROR';
@@ -238,6 +288,21 @@ export const setAdminUserStatus = (userId, isActive) =>
 
 export const getMyChildren = () => apiRequest('/api/v1/auth/links/my-children');
 export const getMyParents = () => apiRequest('/api/v1/auth/links/my-parents');
+export async function addChildAccount(payload) {
+  const data = await apiRequest('/api/v1/auth/links/my-children', {
+    method: 'POST',
+    body: payload,
+  });
+  if (data?.parentAuth?.accessToken) {
+    const existing = getStoredSession();
+    setStoredSession({
+      accessToken: data.parentAuth.accessToken,
+      refreshToken: data.parentAuth.refreshToken || existing?.refreshToken,
+      user: data.parentAuth.user || existing?.user,
+    });
+  }
+  return data;
+}
 
 /* ---- Onboarding & CRM (Module 2) ---- */
 export const listLeads = (params = {}) => {
@@ -403,6 +468,20 @@ export const addVehicleLog = (vehicleId, payload) =>
     body: payload,
   });
 export const getFleetAlerts = () => apiRequest('/api/fleet/alerts');
+export const listVehicleDocuments = (vehicleId) =>
+  apiRequest(`/api/fleet/vehicles/${encodeURIComponent(vehicleId)}/documents`);
+export const uploadVehicleDocument = (vehicleId, payload) =>
+  apiRequest(`/api/fleet/vehicles/${encodeURIComponent(vehicleId)}/documents`, {
+    method: 'POST',
+    body: payload,
+  });
+export const verifyVehicleDocument = (docId, verified) =>
+  apiRequest(`/api/fleet/documents/${encodeURIComponent(docId)}/verify`, {
+    method: 'PATCH',
+    body: { verified: Boolean(verified) },
+  });
+export const getVehicleDocumentAlerts = (days = 30) =>
+  apiRequest(`/api/fleet/documents/alerts?days=${encodeURIComponent(days)}`);
 export const listFleetOutbox = () => apiRequest('/api/fleet/events/outbox');
 export const dispatchBreakdownSwap = (vehicleId, payload) =>
   apiRequest(`/api/fleet/vehicles/${encodeURIComponent(vehicleId)}/breakdown`, {

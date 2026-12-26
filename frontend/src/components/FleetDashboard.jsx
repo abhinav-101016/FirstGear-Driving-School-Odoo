@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Car,
+  CheckCircle2,
+  ExternalLink,
   Fuel,
   LogOut,
   Plus,
@@ -15,15 +17,27 @@ import {
   addVehicleLog,
   createVehicle,
   dispatchBreakdownSwap,
+  fileToDocumentPayload,
   getFleetAlerts,
   getVehicleDetails,
   listFleetOutbox,
   listSlots,
+  listVehicleDocuments,
   listVehicles,
   reassignSlot,
   traceTrafficFine,
   updateVehicle,
+  uploadVehicleDocument,
+  verifyVehicleDocument,
 } from '../lib/api.js';
+
+const VEHICLE_DOC_FIELDS = [
+  { key: 'RC', label: 'RC Book (Registration)' },
+  { key: 'INSURANCE', label: 'Insurance Policy' },
+  { key: 'PUC', label: 'PUC Certificate' },
+  { key: 'FITNESS', label: 'Fitness Certificate' },
+  { key: 'DUAL_CONTROL_PERMIT', label: 'Dual-Control Permit' },
+];
 
 const FLEET_TABS = [
   { id: 'fleet', label: 'Vehicles', icon: Car },
@@ -107,6 +121,11 @@ export default function FleetDashboard({
   // Selected vehicle detail panel
   const [selectedId, setSelectedId] = useState('');
   const [selectedDetail, setSelectedDetail] = useState(null);
+  const [selectedDocs, setSelectedDocs] = useState([]);
+  const [regDocFiles, setRegDocFiles] = useState({});
+  const [regDocNumbers, setRegDocNumbers] = useState({});
+  const [uploadDocForm, setUploadDocForm] = useState({ docType: 'RC', docNumber: '', expiryDate: '', file: null });
+  const [uploadingDoc, setUploadingDoc] = useState(false);
   const [editForm, setEditForm] = useState(null);
 
   // Add Vehicle form
@@ -165,13 +184,18 @@ export default function FleetDashboard({
   const loadDetail = useCallback(async (id) => {
     if (!id) {
       setSelectedDetail(null);
+      setSelectedDocs([]);
       setEditForm(null);
       return;
     }
     try {
-      const res = await getVehicleDetails(id);
+      const [res, dRes] = await Promise.all([
+        getVehicleDetails(id),
+        listVehicleDocuments(id).catch(() => ({ data: [] })),
+      ]);
       const data = res?.data || null;
       setSelectedDetail(data);
+      setSelectedDocs(dRes?.data || []);
       if (data?.vehicle) {
         const v = data.vehicle;
         setEditForm({
@@ -239,6 +263,42 @@ export default function FleetDashboard({
   }, [tab]);
 
   // --- Handlers ---
+  const handleUploadVehicleDoc = async (e) => {
+    e.preventDefault();
+    if (!selectedDetail?.vehicle?.vehicle_id || !uploadDocForm.file) {
+      setBanner({ type: 'error', text: 'Select a file (JPG, PNG, WEBP, or PDF) to upload.' });
+      return;
+    }
+    setBanner(null);
+    setUploadingDoc(true);
+    try {
+      const payload = await fileToDocumentPayload(uploadDocForm.file, uploadDocForm.docType, {
+        docNumber: uploadDocForm.docNumber || undefined,
+        expiryDate: uploadDocForm.expiryDate || undefined,
+      });
+      await uploadVehicleDocument(selectedDetail.vehicle.vehicle_id, payload);
+      setUploadDocForm({ docType: 'RC', docNumber: '', expiryDate: '', file: null });
+      setBanner({ type: 'ok', text: `${payload.docType.replace(/_/g, ' ')} uploaded to Cloudinary.` });
+      await loadDetail(selectedDetail.vehicle.vehicle_id);
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const handleVerifyVehicleDoc = async (docId, verified) => {
+    try {
+      await verifyVehicleDocument(docId, verified);
+      onNotify?.(`Vehicle document ${verified ? 'verified' : 'marked pending'}.`);
+      if (selectedDetail?.vehicle?.vehicle_id) {
+        await loadDetail(selectedDetail.vehicle.vehicle_id);
+      }
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    }
+  };
+
   const handleCreateVehicle = async (e) => {
     e.preventDefault();
     setBanner(null);
@@ -261,7 +321,38 @@ export default function FleetDashboard({
       if (vehicleForm.nextServiceDueKm !== '') payload.nextServiceDueKm = Number(vehicleForm.nextServiceDueKm);
 
       await createVehicle(payload);
-      setBanner({ type: 'ok', text: `Registered ${payload.vehicleId} (${payload.registrationNo}).` });
+
+      // Upload any attached RC / Insurance / PUC / Fitness / Permit files straight to Cloudinary
+      const docEntries = Object.entries(regDocFiles).filter(([, file]) => Boolean(file));
+      const expiryMap = {
+        INSURANCE: vehicleForm.insuranceExpiryDate || undefined,
+        PUC: vehicleForm.pucExpiryDate || undefined,
+        FITNESS: vehicleForm.fitnessExpiryDate || undefined,
+      };
+      let uploadedCount = 0;
+      const failedDocs = [];
+      for (const [docType, file] of docEntries) {
+        try {
+          const docPayload = await fileToDocumentPayload(file, docType, {
+            docNumber: regDocNumbers[docType] || (docType === 'INSURANCE' ? vehicleForm.insurancePolicyNo : undefined),
+            expiryDate: expiryMap[docType],
+          });
+          await uploadVehicleDocument(payload.vehicleId, docPayload);
+          uploadedCount += 1;
+        } catch (docErr) {
+          failedDocs.push(`${docType}: ${docErr.message}`);
+        }
+      }
+
+      const suffix = docEntries.length
+        ? ` · ${uploadedCount}/${docEntries.length} document(s) uploaded to Cloudinary${failedDocs.length ? ` (failed: ${failedDocs.join('; ')})` : ''}`
+        : '';
+      setBanner({
+        type: failedDocs.length ? 'error' : 'ok',
+        text: `Registered ${payload.vehicleId} (${payload.registrationNo})${suffix}.`,
+      });
+      setRegDocFiles({});
+      setRegDocNumbers({});
       setShowAddForm(false);
       setVehicleForm({
         vehicleId: '',
@@ -280,6 +371,27 @@ export default function FleetDashboard({
         nextServiceDueKm: '',
       });
       await loadAll();
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleToggleVehicleActive = async () => {
+    const v = selectedDetail?.vehicle;
+    if (!v) return;
+    const isDeactivating = v.status !== 'RETIRED';
+    const nextStatus = isDeactivating ? 'RETIRED' : 'AVAILABLE';
+    setBanner(null);
+    try {
+      await updateVehicle(v.vehicle_id, { status: nextStatus });
+      setBanner({
+        type: 'ok',
+        text: isDeactivating
+          ? `${v.vehicle_id} (${v.label}) deactivated (status set to RETIRED — blocked from new bookings).`
+          : `${v.vehicle_id} (${v.label}) reactivated and set to AVAILABLE.`,
+      });
+      await loadAll();
+      await loadDetail(v.vehicle_id);
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
     }
@@ -631,6 +743,37 @@ export default function FleetDashboard({
                           <input type="date" className="fg-ops-input" value={vehicleForm.nextServiceDueDate} onChange={(e) => setVehicleForm({ ...vehicleForm, nextServiceDueDate: e.target.value })} />
                         </div>
                       </div>
+
+                      {/* Vehicle Documents (RC, Insurance, PUC, Fitness, Permit -> Cloudinary) */}
+                      <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 12, marginTop: 4 }}>
+                        <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 8, color: '#111827' }}>
+                          Vehicle Documents (optional — uploaded to Cloudinary · JPG, PNG, WEBP, PDF · max 5 MB)
+                        </div>
+                        <div className="fg-ops-form-grid">
+                          {VEHICLE_DOC_FIELDS.map((df) => (
+                            <div key={df.key} className="fg-ops-field" style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 8, background: '#f9fafb' }}>
+                              <label>{df.label}</label>
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,application/pdf"
+                                onChange={(e) =>
+                                  setRegDocFiles((prev) => ({ ...prev, [df.key]: e.target.files?.[0] || null }))
+                                }
+                              />
+                              <input
+                                className="fg-ops-input"
+                                placeholder={`${df.key} number (optional)`}
+                                value={regDocNumbers[df.key] || ''}
+                                onChange={(e) =>
+                                  setRegDocNumbers((prev) => ({ ...prev, [df.key]: e.target.value }))
+                                }
+                                style={{ marginTop: 4, height: 30, fontSize: 12 }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
                           <input type="checkbox" checked={vehicleForm.dualControl} onChange={(e) => setVehicleForm({ ...vehicleForm, dualControl: e.target.checked })} />
@@ -748,6 +891,21 @@ export default function FleetDashboard({
                       </button>
                       <button
                         type="button"
+                        className={`fg-ops-btn is-sm ${selectedDetail.vehicle.status === 'RETIRED' ? 'is-primary' : 'is-danger'}`}
+                        onClick={handleToggleVehicleActive}
+                      >
+                        {selectedDetail.vehicle.status === 'RETIRED' ? (
+                          <>
+                            <CheckCircle2 size={12} /> Reactivate Vehicle
+                          </>
+                        ) : (
+                          <>
+                            <X size={12} /> Deactivate Vehicle
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         className="fg-ops-btn is-sm"
                         onClick={() => { setSelectedId(''); setSelectedDetail(null); setEditForm(null); }}
                       >
@@ -811,6 +969,101 @@ export default function FleetDashboard({
                         <input type="date" className="fg-ops-input" value={editForm.nextServiceDueDate} onChange={(e) => setEditForm({ ...editForm, nextServiceDueDate: e.target.value })} />
                       </div>
                       <button type="submit" className="fg-ops-btn is-primary">Update Vehicle</button>
+                    </form>
+                  </div>
+
+                  {/* Vehicle Document Vault (RC, Insurance, PUC, Fitness, Permit) */}
+                  <div className="fg-ops-panel-body" style={{ borderTop: '1px solid #e5e7eb' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                      <strong style={{ fontSize: 13 }}>Vehicle Documents ({selectedDocs.length})</strong>
+                      <span className="fg-ops-panel-meta">Stored on Cloudinary</span>
+                    </div>
+                    <div className="fg-ops-table-wrap" style={{ marginBottom: 12 }}>
+                      <table className="fg-ops-table">
+                        <thead>
+                          <tr>
+                            <th>Document</th>
+                            <th>Number</th>
+                            <th>Expiry</th>
+                            <th>Status</th>
+                            <th className="is-r">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selectedDocs.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="fg-ops-empty-row">No RC / Insurance / PUC documents uploaded yet.</td>
+                            </tr>
+                          ) : (
+                            selectedDocs.map((doc) => {
+                              const url = doc.storage_path || doc.storagePath || '';
+                              const isUrl = /^https?:\/\//i.test(url);
+                              return (
+                                <tr key={doc.id}>
+                                  <td>
+                                    <strong>{(doc.doc_type || '').replace(/_/g, ' ')}</strong>
+                                    <div style={{ fontSize: 11.5, color: '#6b7280' }}>{doc.file_name}</div>
+                                  </td>
+                                  <td className="fg-ops-mono">{doc.doc_number || '—'}</td>
+                                  <td>
+                                    <DateCell value={doc.expiry_date} />
+                                    {doc.expiryStatus && doc.expiryStatus !== 'NO_EXPIRY' && (
+                                      <div style={{ fontSize: 10.5, color: doc.expiryStatus === 'EXPIRED' ? '#dc2626' : '#6b7280' }}>
+                                        {doc.expiryStatus.replace(/_/g, ' ')}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td>
+                                    <span className={`fg-ops-tag ${doc.verified ? 'is-ok' : 'is-warn'}`}>
+                                      {doc.verified ? 'Verified' : 'Pending'}
+                                    </span>
+                                  </td>
+                                  <td className="is-r">
+                                    <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                                      {isUrl ? (
+                                        <a href={url} target="_blank" rel="noopener noreferrer" className="fg-ops-btn is-sm" style={{ textDecoration: 'none' }}>
+                                          <ExternalLink size={12} /> View
+                                        </a>
+                                      ) : (
+                                        <span className="fg-ops-tag">No preview</span>
+                                      )}
+                                      <button type="button" className="fg-ops-btn is-sm" onClick={() => handleVerifyVehicleDoc(doc.id, !doc.verified)}>
+                                        <CheckCircle2 size={12} /> {doc.verified ? 'Unverify' : 'Verify'}
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <form className="fg-ops-form-grid" onSubmit={handleUploadVehicleDoc} style={{ alignItems: 'flex-end' }}>
+                      <div className="fg-ops-field">
+                        <label>Document Type</label>
+                        <select className="fg-ops-select" value={uploadDocForm.docType} onChange={(e) => setUploadDocForm({ ...uploadDocForm, docType: e.target.value })}>
+                          {VEHICLE_DOC_FIELDS.map((df) => (
+                            <option key={df.key} value={df.key}>{df.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="fg-ops-field">
+                        <label>Doc / Policy #</label>
+                        <input className="fg-ops-input" value={uploadDocForm.docNumber} onChange={(e) => setUploadDocForm({ ...uploadDocForm, docNumber: e.target.value })} placeholder="Optional" />
+                      </div>
+                      <div className="fg-ops-field">
+                        <label>Expiry Date</label>
+                        <input type="date" className="fg-ops-input" value={uploadDocForm.expiryDate} onChange={(e) => setUploadDocForm({ ...uploadDocForm, expiryDate: e.target.value })} />
+                      </div>
+                      <div className="fg-ops-field">
+                        <label>File (JPG/PNG/WEBP/PDF)</label>
+                        <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setUploadDocForm({ ...uploadDocForm, file: e.target.files?.[0] || null })} />
+                      </div>
+                      <button type="submit" className="fg-ops-btn is-primary" disabled={uploadingDoc}>
+                        {uploadingDoc ? 'Uploading…' : 'Upload Doc'}
+                      </button>
                     </form>
                   </div>
 

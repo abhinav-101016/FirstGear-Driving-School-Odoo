@@ -3,6 +3,7 @@
 const ROLES = Object.freeze({
   ADMIN: 'ADMIN',
   FIELD_STAFF: 'FIELD_STAFF',
+  FLEET_STAFF: 'FLEET_STAFF',
   OFFICE_STAFF: 'OFFICE_STAFF',
   INSTRUCTOR: 'INSTRUCTOR',
   PARENT: 'PARENT',
@@ -12,7 +13,7 @@ const ROLES = Object.freeze({
 
 const ALL_ROLES = Object.freeze(Object.values(ROLES));
 
-const SEEDABLE_STAFF_ROLES = Object.freeze([ROLES.FIELD_STAFF, ROLES.OFFICE_STAFF]);
+const SEEDABLE_STAFF_ROLES = Object.freeze([ROLES.FIELD_STAFF, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF]);
 
 const RELATIONSHIPS = Object.freeze(['PARENT', 'FATHER', 'MOTHER', 'GUARDIAN']);
 
