@@ -1,0 +1,23 @@
+{
+  "name": "firstgear-auth-rbac",
+  "version": "1.0.0",
+  "description": "Auth & RBAC service and API Gateway for FirstGear Driving School Management System",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "seed": "node src/scripts/seed.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "auth",
+    "rbac",
+    "jwt",
+    "driving-school",
+    "firstgear"
+  ],
+  "license": "ISC"
+}
