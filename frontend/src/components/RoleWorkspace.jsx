@@ -7,7 +7,6 @@ import {
   Car,
   ClipboardCheck,
   FileText,
-  Home,
   IndianRupee,
   LogOut,
   Plus,
@@ -353,9 +352,6 @@ export default function RoleWorkspace({
             </div>
           </div>
           <div className="fg-sb-actions">
-            <button type="button" className="fg-sb-action-btn" onClick={onGoHome}>
-              <Home size={13} /> Site
-            </button>
             <button type="button" className="fg-sb-action-btn" onClick={onLogout}>
               <LogOut size={13} /> Sign out
             </button>

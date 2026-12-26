@@ -19,6 +19,7 @@ const MIGRATIONS = [
   { schema: 'auth', file: path.join(servicesRoot, 'firstgear-auth-rbac', 'migrations', '001_auth_rbac.sql') },
   { schema: 'onboarding', file: path.join(servicesRoot, 'onboarding', 'src', 'db', 'migrations', '001_init_onboarding_schema.sql') },
   { schema: 'scheduling', file: path.join(servicesRoot, 'scheduling', 'src', 'db', 'migrations', '001_init_scheduling.sql') },
+  { schema: 'scheduling', file: path.join(servicesRoot, 'scheduling', 'src', 'db', 'migrations', '002_course_curriculum.sql') },
   { schema: 'billing', file: path.join(servicesRoot, 'billing', 'migrations', '001_billing.sql') },
   { schema: 'fleet', file: path.join(servicesRoot, 'fleet-rto', 'src', 'db', 'migrations', '001_init_fleet.sql') },
   { schema: 'fleet', file: path.join(servicesRoot, 'fleet-rto', 'src', 'db', 'migrations', '002_reviews.sql') },

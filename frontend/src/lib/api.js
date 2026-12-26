@@ -309,6 +309,37 @@ export const reassignSlot = (id, payload) =>
     body: payload,
   });
 
+/* ---- Instructor-Designed Course Curriculum & Day-wise Lock/Unlock ---- */
+export const getCourseTemplate = (courseType, days) => {
+  const qs = days ? `?days=${encodeURIComponent(days)}` : '';
+  return apiRequest(`/api/scheduling/courses/templates/${encodeURIComponent(courseType)}${qs}`);
+};
+export const listCoursePlans = (params = {}) => {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  return apiRequest(`/api/scheduling/courses${qs ? `?${qs}` : ''}`);
+};
+export const getCoursePlan = (id) =>
+  apiRequest(`/api/scheduling/courses/${encodeURIComponent(id)}`);
+export const createCoursePlan = (payload) =>
+  apiRequest('/api/scheduling/courses', { method: 'POST', body: payload });
+export const updateCoursePlan = (id, payload) =>
+  apiRequest(`/api/scheduling/courses/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload });
+export const deleteCoursePlan = (id) =>
+  apiRequest(`/api/scheduling/courses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const enrollInCoursePlan = (id, payload) =>
+  apiRequest(`/api/scheduling/courses/${encodeURIComponent(id)}/enroll`, { method: 'POST', body: payload });
+export const getMyCourseEnrollments = (learnerId) => {
+  const qs = learnerId ? `?learnerId=${encodeURIComponent(learnerId)}` : '';
+  return apiRequest(`/api/scheduling/courses/enrollments/me${qs}`);
+};
+export const getCourseLearners = (id) =>
+  apiRequest(`/api/scheduling/courses/${encodeURIComponent(id)}/learners`);
+export const updateLearnerDayStatus = (enrollmentId, dayNumber, payload) =>
+  apiRequest(
+    `/api/scheduling/courses/enrollments/${encodeURIComponent(enrollmentId)}/days/${encodeURIComponent(dayNumber)}`,
+    { method: 'PATCH', body: payload }
+  );
+
 /* ---- Billing & Payments (Module 4 — HARD 403 for CHILD!) ---- */
 export const listBillingPackages = (includeInactive = false) =>
   apiRequest(`/api/v1/billing/packages${includeInactive ? '?includeInactive=true' : ''}`);
