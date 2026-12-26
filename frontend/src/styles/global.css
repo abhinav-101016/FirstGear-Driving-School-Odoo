@@ -1,0 +1,629 @@
+/* ==========================================================================
+   FirstGear Driving School — Global Base & Part 1 Shell Styles
+   Flat color blocking, crisp whitespace, zero header drop shadows.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 18px;
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  line-height: 1.45;
+  overflow-x: hidden;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Buttons ---------- */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--color-brand);
+  color: var(--color-ink);
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1;
+  padding: 15px 28px;
+  border: 1.5px solid var(--color-brand);
+  border-radius: var(--radius-btn);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-snappy),
+    transform var(--dur-fast) var(--ease-snappy);
+  white-space: nowrap;
+}
+
+.btn-primary:hover {
+  background-color: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
+  transform: translateY(-1px);
+}
+
+.btn-primary:active {
+  background-color: var(--color-brand-active);
+  transform: translateY(0);
+}
+
+/* ---------- Global Two-Tier Utility Header ---------- */
+.fg-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  width: 100%;
+  background-color: var(--color-brand);
+  color: var(--color-ink);
+  /* Explicitly zero drop shadow per design system */
+  box-shadow: none;
+  border-bottom: 1px solid var(--color-brand-border);
+}
+
+.fg-utility-strip {
+  border-bottom: 1px solid rgba(10, 17, 31, 0.14);
+}
+
+.fg-utility-inner {
+  max-width: var(--container-wide);
+  margin: 0 auto;
+  padding: 0 var(--page-pad-x);
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.fg-segment-prompt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.fg-utility-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+}
+
+.fg-utility-link:hover {
+  opacity: 0.72;
+}
+
+.fg-utility-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.fg-utility-pipe {
+  width: 1px;
+  height: 12px;
+  background-color: rgba(10, 17, 31, 0.35);
+  flex-shrink: 0;
+}
+
+.fg-main-nav-inner {
+  max-width: var(--container-wide);
+  margin: 0 auto;
+  padding: 0 var(--page-pad-x);
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+}
+
+.fg-nav-left {
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 3vw, 44px);
+  min-width: 0;
+}
+
+.fg-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--color-ink);
+  flex-shrink: 0;
+}
+
+.fg-logo-mark {
+  width: 36px;
+  height: 36px;
+  display: block;
+}
+
+.fg-logo-text {
+  font-family: var(--font-wordmark);
+  font-weight: 800;
+  font-size: 2.15rem;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.fg-nav-links {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2vw, 30px);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fg-nav-link {
+  display: inline-block;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  transition: border-color var(--dur-fast) var(--ease-snappy);
+}
+
+.fg-nav-link:hover,
+.fg-nav-link.is-active {
+  border-bottom-color: var(--color-ink);
+}
+
+.fg-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-shrink: 0;
+}
+
+.fg-nav-divider {
+  width: 1px;
+  height: 28px;
+  background-color: rgba(10, 17, 31, 0.25);
+}
+
+.fg-account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 6px 4px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fg-account-btn:hover {
+  opacity: 0.75;
+}
+
+.fg-mobile-toggle {
+  display: none;
+  background: none;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 6px;
+  padding: 6px 8px;
+  cursor: pointer;
+  color: var(--color-ink);
+}
+
+.fg-mobile-drawer {
+  display: none;
+  background-color: var(--color-brand);
+  border-top: 1px solid rgba(10, 17, 31, 0.14);
+  padding: 16px var(--page-pad-x) 20px;
+}
+
+.fg-mobile-drawer.is-open {
+  display: block;
+}
+
+.fg-mobile-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fg-mobile-links a {
+  display: block;
+  padding: 10px 4px;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(10, 17, 31, 0.12);
+}
+
+/* ---------- Hero Section: Dual-Card Split ---------- */
+.fg-hero-section {
+  max-width: var(--container-wide);
+  margin: 0 auto;
+  padding: 14px var(--page-pad-x) 0;
+}
+
+.fg-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter-hero);
+}
+
+.fg-hero-card {
+  position: relative;
+  min-height: clamp(500px, 68vh, 660px);
+  border-radius: var(--radius-hero);
+  overflow: hidden;
+  background-color: var(--color-ink);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.fg-hero-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 28%;
+  transition: transform 600ms var(--ease-snappy);
+}
+
+.fg-hero-card:hover .fg-hero-media {
+  transform: scale(1.025);
+}
+
+.fg-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--hero-scrim);
+  pointer-events: none;
+}
+
+.fg-hero-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 500px;
+  padding: 0 28px clamp(38px, 5vw, 56px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.fg-trust-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-pill-bg);
+  color: var(--color-pill-text);
+  font-size: 0.69rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+}
+
+.fg-hero-title {
+  margin: 0;
+  color: #ffffff;
+  font-size: clamp(2rem, 3.3vw, 3.1rem);
+  font-weight: 800;
+  line-height: 1.07;
+  letter-spacing: -0.025em;
+}
+
+.fg-hero-subtitle {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: clamp(0.95rem, 1.15vw, 1.08rem);
+  font-weight: 500;
+  line-height: 1.45;
+  max-width: 39ch;
+}
+
+.fg-hero-cta {
+  margin-top: 4px;
+}
+
+/* ---------- Hero Disclaimer Micro-Copy Strip ---------- */
+.fg-disclaimer-strip {
+  margin-top: 14px;
+  padding: 12px 16px;
+  background-color: var(--color-surface);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 24px;
+  font-size: 0.72rem;
+  line-height: 1.48;
+  color: var(--color-muted);
+}
+
+.fg-disclaimer-copy {
+  margin: 0;
+  max-width: 105ch;
+}
+
+.fg-disclaimer-link {
+  color: var(--color-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.fg-disclaimer-link:hover {
+  opacity: 0.72;
+}
+
+/* ---------- Part 1 Staging Band ---------- */
+.fg-stage-note {
+  max-width: var(--container-wide);
+  margin: 40px auto 96px;
+  padding: 0 var(--page-pad-x);
+}
+
+.fg-stage-card {
+  background-color: var(--color-surface);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-card);
+  padding: 28px 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.fg-stage-eyebrow {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  margin: 0 0 6px;
+}
+
+.fg-stage-title {
+  margin: 0 0 4px;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--color-ink);
+}
+
+.fg-stage-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-muted);
+  max-width: 62ch;
+}
+
+.fg-stage-roadmap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fg-stage-chip {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-canvas);
+  color: var(--color-muted);
+}
+
+.fg-stage-chip.is-done {
+  background-color: var(--color-ink);
+  border-color: var(--color-ink);
+  color: #ffffff;
+}
+
+/* ---------- Persistent Floating Utility Elements (Bottom-Right) ---------- */
+.fg-fab-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.fg-fab-emergency {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  color: var(--color-ink);
+  border: 2px solid var(--color-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px;
+  cursor: pointer;
+  text-align: center;
+  font-size: 0.64rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  transition: transform var(--dur-fast) var(--ease-snappy),
+    background-color var(--dur-fast) var(--ease-snappy);
+}
+
+.fg-fab-emergency:hover {
+  transform: scale(1.05);
+  background-color: var(--color-brand);
+}
+
+.fg-fab-chat {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background-color: var(--color-ink);
+  color: #ffffff;
+  border: 2px solid var(--color-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: transform var(--dur-fast) var(--ease-snappy),
+    opacity var(--dur-fast) var(--ease-snappy);
+}
+
+.fg-fab-chat:hover {
+  transform: scale(1.05);
+  opacity: 0.92;
+}
+
+/* ---------- Toast feedback for Part 1 actions ---------- */
+.fg-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 150;
+  background-color: var(--color-ink);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 12px 20px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 480px);
+}
+
+.fg-toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--color-brand);
+  flex-shrink: 0;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1080px) {
+  .fg-nav-links,
+  .fg-nav-divider {
+    display: none;
+  }
+
+  .fg-mobile-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 860px) {
+  .fg-hero-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fg-hero-card {
+    min-height: 430px;
+  }
+
+  .fg-utility-inner {
+    flex-wrap: wrap;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    justify-content: center;
+    gap: 6px 14px;
+  }
+
+  .fg-fab-stack {
+    right: 14px;
+    bottom: 14px;
+  }
+
+  .fg-fab-emergency {
+    width: 68px;
+    height: 68px;
+    font-size: 0.58rem;
+  }
+
+  .fg-fab-chat {
+    width: 60px;
+    height: 60px;
+    font-size: 0.8rem;
+  }
+}
