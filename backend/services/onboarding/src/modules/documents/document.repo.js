@@ -29,6 +29,7 @@ export async function listDocumentsByLearner(learnerId) {
   const res = await query(
     `SELECT * FROM documents
      WHERE learner_id = $1
+        OR learner_id IN (SELECT id FROM learner_profiles WHERE user_id = $1)
      ORDER BY created_at DESC`,
     [learnerId]
   );
@@ -43,12 +44,12 @@ export async function findDocumentById(id) {
 export async function setDocumentVerified(client, id, verified, verifiedBy) {
   const res = await client.query(
     `UPDATE documents
-     SET verified = $2,
-         verified_by = CASE WHEN $2 THEN $3 ELSE NULL END,
-         verified_at = CASE WHEN $2 THEN NOW() ELSE NULL END
-     WHERE id = $1
+     SET verified = $2::boolean,
+         verified_by = CASE WHEN $2::boolean THEN $3::uuid ELSE NULL END,
+         verified_at = CASE WHEN $2::boolean THEN NOW() ELSE NULL END
+     WHERE id = $1::uuid
      RETURNING *`,
-    [id, verified, verifiedBy]
+    [id, Boolean(verified), verifiedBy || null]
   );
   return res.rows[0] || null;
 }

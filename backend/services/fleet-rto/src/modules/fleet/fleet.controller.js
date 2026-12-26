@@ -1,5 +1,6 @@
 import * as service from './fleet.service.js';
 import * as repo from './fleet.repository.js';
+import { syncVehicleToScheduling } from '../../clients/schedulingClient.js';
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -15,11 +16,13 @@ export const getVehicle = asyncHandler(async (req, res) => {
 
 export const createVehicle = asyncHandler(async (req, res) => {
   const data = await service.createVehicle(req.body);
+  await syncVehicleToScheduling(data, req.rawToken);
   res.status(201).json({ success: true, data });
 });
 
 export const updateVehicle = asyncHandler(async (req, res) => {
   const data = await service.updateVehicle(req.params.id, req.body);
+  await syncVehicleToScheduling(data, req.rawToken);
   res.json({ success: true, data });
 });
 

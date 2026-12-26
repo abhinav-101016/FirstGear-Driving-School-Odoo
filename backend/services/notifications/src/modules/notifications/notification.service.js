@@ -195,7 +195,7 @@ export async function getUserInbox(userId) {
   const { rows } = await pool.query(
     `
     SELECT * FROM notifications.notifications
-    WHERE recipient_id = $1 AND channel = 'IN_APP'
+    WHERE recipient_id = $1
     ORDER BY created_at DESC
     LIMIT 50
     `,

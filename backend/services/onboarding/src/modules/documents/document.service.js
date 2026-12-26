@@ -5,6 +5,7 @@ import { withTransaction } from '../../config/db.js';
 import { EVENTS } from '../../config/constants.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { baseUploadDir } from '../../middleware/upload.middleware.js';
+import { isCloudinaryConfigured, uploadToCloudinary } from '../../utils/cloudinary.js';
 import { enqueueOutboxEvent, dispatchOutboxEvent } from '../../events/eventBus.js';
 import * as learnerRepo from '../learners/learner.repo.js';
 import * as documentRepo from './document.repo.js';
@@ -26,7 +27,21 @@ export async function saveUploadedDocument({ learnerId, docType, signedByName, f
   }
 
   const checksumSha256 = await computeFileChecksum(file.path);
-  const relativeStoragePath = path.relative(baseUploadDir, file.path).replaceAll('\\', '/');
+  let relativeStoragePath = path.relative(baseUploadDir, file.path).replaceAll('\\', '/');
+  if (isCloudinaryConfigured()) {
+    const buf = await fs.readFile(file.path);
+    const uploaded = await uploadToCloudinary({
+      buffer: buf,
+      mimeType: file.mimetype,
+      fileName: file.originalname,
+      subFolder: `learners/${learnerId}`,
+      publicPrefix: docType,
+    });
+    if (uploaded?.secureUrl) {
+      relativeStoragePath = uploaded.secureUrl;
+      await fs.unlink(file.path).catch(() => {});
+    }
+  }
   const isESign = docType === 'ENROLLMENT_E_SIGN';
 
   const { document, outboxEvent } = await withTransaction(async (client) => {
@@ -94,9 +109,11 @@ export async function saveMobileESignature({ learnerId, signedByName, signatureD
   const checksumSha256 = crypto.createHash('sha256').update(rawBody).digest('hex');
   const relativeStoragePath = path.relative(baseUploadDir, fullPath).replaceAll('\\', '/');
 
+  const targetLearnerId = learner.id;
+
   const { document, outboxEvent } = await withTransaction(async (client) => {
     const saved = await documentRepo.insertDocument(client, {
-      learnerId,
+      learnerId: targetLearnerId,
       docType: 'ENROLLMENT_E_SIGN',
       fileName: storedName,
       storagePath: relativeStoragePath,
@@ -110,16 +127,16 @@ export async function saveMobileESignature({ learnerId, signedByName, signatureD
       uploadedBy: userId,
     });
 
-    await documentRepo.markLearnerSigned(client, learnerId);
-    const allCoreVerified = await documentRepo.refreshLearnerDocsVerifiedStatus(client, learnerId);
+    await documentRepo.markLearnerSigned(client, targetLearnerId);
+    const allCoreVerified = await documentRepo.refreshLearnerDocsVerifiedStatus(client, targetLearnerId);
 
     const outbox = await enqueueOutboxEvent(client, {
       eventType: EVENTS.ENROLLMENT_ESIGNED,
       aggregateType: 'learner_profile',
-      aggregateId: learnerId,
+      aggregateId: targetLearnerId,
       payload: {
         documentId: saved.id,
-        learnerId,
+        learnerId: targetLearnerId,
         signedByName,
         allCoreVerified,
       },

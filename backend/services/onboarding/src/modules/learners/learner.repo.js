@@ -1,7 +1,10 @@
 import { query } from '../../config/db.js';
 
 export async function findLearnerBasic(id) {
-  const res = await query(`SELECT * FROM learner_profiles WHERE id = $1`, [id]);
+  const res = await query(
+    `SELECT * FROM learner_profiles WHERE id = $1 OR user_id = $1 LIMIT 1`,
+    [id]
+  );
   return res.rows[0] || null;
 }
 

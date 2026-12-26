@@ -5,6 +5,7 @@ import {
   Bell,
   BookOpen,
   Calendar,
+  ExternalLink,
   FileCheck2,
   IndianRupee,
   LogOut,
@@ -19,12 +20,15 @@ import {
 import PasswordInput from './PasswordInput.jsx';
 import CoursePlanView from './CoursePlanView.jsx';
 import {
+  addChildAccount,
   bookExtraLesson,
   cancelSlot,
   changePassword,
   checkAvailability,
   checkExtraAvailable,
   enrollCourse,
+  fetchUserDocuments,
+  fileToDocumentPayload,
   getLearnerBillingSummary,
   getLearnerInvoices,
   getLearnerMockTests,
@@ -48,6 +52,7 @@ import {
   submitMockTest,
   submitReview,
   updateNotificationPrefs,
+  uploadUserDocument,
 } from '../lib/api.js';
 
 function fmtInr(val) {
@@ -176,6 +181,9 @@ export default function UserDashboard({
   const [docs, setDocs] = useState([]);
   const [eSignName, setESignName] = useState(authUser.name || '');
   const [eSignConsent, setESignConsent] = useState(false);
+  const [uploadDocType, setUploadDocType] = useState('LEARNERS_LICENCE');
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
 
   // Billing (SELF & PARENT only)
   const [packages, setPackages] = useState([]);
@@ -193,6 +201,15 @@ export default function UserDashboard({
     inAppOptIn: true,
   });
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [addChildForm, setAddChildForm] = useState({
+    fullName: '',
+    phone: '',
+    email: '',
+    relationship: 'PARENT',
+    password: '',
+  });
+  const [addingChild, setAddingChild] = useState(false);
+  const [createdChildCreds, setCreatedChildCreds] = useState(null);
 
   // Load linked children/parents once
   useEffect(() => {
@@ -222,9 +239,10 @@ export default function UserDashboard({
       if (tab === 'schedule') {
         const [eRes, sRes] = await Promise.all([
           listEnrollments().catch(() => ({ data: [] })),
-          listSlots().catch(() => ({ data: [] })),
+          listSlots(isParent && targetLearner ? { learnerId: targetLearner } : {}).catch(() => ({ data: [] })),
         ]);
-        setEnrollments(eRes?.data || []);
+        const allEnrs = eRes?.data || [];
+        setEnrollments(isParent && targetLearner ? allEnrs.filter((enr) => enr.learner_id === targetLearner) : allEnrs);
         setSlots(sRes?.data || []);
       } else if (tab === 'instructors') {
         const res = await listInstructorProfiles();
@@ -248,8 +266,19 @@ export default function UserDashboard({
         setRtoApps(rRes?.data || []);
         setMyReviews(rvRes?.data || []);
       } else if (tab === 'documents') {
-        const res = await listLearnerDocuments(targetLearner).catch(() => ({ data: [] }));
-        setDocs(res?.data || []);
+        const [authDocsRes, onbDocsRes] = await Promise.all([
+          fetchUserDocuments(targetLearner).catch(() => ({ documents: [] })),
+          listLearnerDocuments(targetLearner).catch(() => ({ data: [] })),
+        ]);
+        const authDocs = (authDocsRes?.documents || []).map((d) => ({
+          ...d,
+          _source: 'SIGNUP',
+        }));
+        const onbDocs = (onbDocsRes?.data || []).map((d) => ({
+          ...d,
+          _source: 'ONBOARDING',
+        }));
+        setDocs([...authDocs, ...onbDocs]);
       } else if (tab === 'billing' && !isChild) {
         const [pkgRes, invRes, sumRes] = await Promise.all([
           listBillingPackages(false).catch(() => ({ packages: [] })),
@@ -266,7 +295,12 @@ export default function UserDashboard({
           listRtoApplications().catch(() => ({ data: [] })),
           getMyReviews(targetLearner).catch(() => ({ data: [] })),
         ]);
-        setInbox(inRes?.data || []);
+        const inboxItems = Array.isArray(inRes?.data?.items)
+          ? inRes.data.items
+          : Array.isArray(inRes?.data)
+            ? inRes.data
+            : [];
+        setInbox(inboxItems);
         setRtoApps(rRes?.data || []);
         setMyReviews(rvRes?.data || []);
         const p = prRes?.data;
@@ -453,7 +487,35 @@ export default function UserDashboard({
       setESignConsent(false);
       loadData(true);
     } catch (err) {
+      if (err.code === 'LEARNER_NOT_FOUND' || err.status === 404) {
+        setBanner({
+          type: 'error',
+          text: 'Your enrollment profile has not been activated by Office Staff yet. Your uploaded signup documents are safely stored in the Document Vault — ask Office Staff to enroll you before signing the enrollment form.',
+        });
+      } else {
+        setBanner({ type: 'error', text: err.message });
+      }
+    }
+  };
+
+  const handleUploadDoc = async (e) => {
+    e.preventDefault();
+    if (!uploadFile) {
+      setBanner({ type: 'error', text: 'Please select a file (JPG, PNG, WEBP, or PDF).' });
+      return;
+    }
+    setBanner(null);
+    setUploadingDoc(true);
+    try {
+      const payload = await fileToDocumentPayload(uploadFile, uploadDocType);
+      await uploadUserDocument(activeLearnerId || authUser.id, payload);
+      setUploadFile(null);
+      setBanner({ type: 'ok', text: `${uploadDocType.replace(/_/g, ' ')} uploaded and saved to Document Vault.` });
+      await loadData(true);
+    } catch (err) {
       setBanner({ type: 'error', text: err.message });
+    } finally {
+      setUploadingDoc(false);
     }
   };
 
@@ -483,6 +545,47 @@ export default function UserDashboard({
       loadData(true);
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleAddChild = async (e) => {
+    e.preventDefault();
+    setBanner(null);
+    setAddingChild(true);
+    try {
+      const res = await addChildAccount({
+        relationship: addChildForm.relationship,
+        child: {
+          fullName: addChildForm.fullName.trim(),
+          phone: addChildForm.phone.trim(),
+          email: addChildForm.email.trim() || undefined,
+          password: addChildForm.password,
+        },
+      });
+      const newChild = res?.child;
+      if (newChild) {
+        setCreatedChildCreds({
+          fullName: newChild.fullName,
+          loginId: newChild.loginId,
+          phone: newChild.phone,
+          email: newChild.email,
+          password: addChildForm.password,
+        });
+        const listRes = await getMyChildren().catch(() => ({ children: [] }));
+        const list = listRes?.children || [];
+        setLinkedChildren(list);
+        setActiveLearnerId(newChild.id);
+        if (res?.parentAuth?.user) {
+          onUpdateUser?.(res.parentAuth.user);
+        }
+      }
+      setAddChildForm({ fullName: '', phone: '', email: '', relationship: 'PARENT', password: '' });
+      setBanner({ type: 'ok', text: `Child account created (${newChild?.loginId}). Share the Login ID & password so they can sign in!` });
+      onNotify?.('New child added and linked to your parent account.');
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message });
+    } finally {
+      setAddingChild(false);
     }
   };
 
@@ -739,8 +842,26 @@ export default function UserDashboard({
   };
   const activeEnrollment = enrollments.find((e) => e.status === 'ACTIVE') || enrollments[0];
   const totalLessonsRemaining = enrollments.reduce((s, e) => s + Number(e.remaining_lessons || 0), 0);
-  const availPairs = availResult?.availablePairs || availResult?.options || [];
-  const extraPairs = extraOptions?.availableInstructors || extraOptions?.options || [];
+  const availPairs = useMemo(() => {
+    if (availResult?.freeInstructors?.length && availResult?.freeVehicles?.length) {
+      return availResult.freeInstructors.map((inst, idx) => ({
+        instructor: inst,
+        vehicle: availResult.freeVehicles[idx % availResult.freeVehicles.length],
+      }));
+    }
+    return availResult?.suggestedPairs || availResult?.availablePairs || availResult?.options || [];
+  }, [availResult]);
+
+  const extraPairs = useMemo(() => {
+    if (extraOptions?.freeInstructors?.length && extraOptions?.freeVehicles?.length) {
+      return extraOptions.freeInstructors.map((inst, idx) => ({
+        instructor_id: inst.instructor_id,
+        instructor_name: inst.instructor_name,
+        vehicle_id: extraOptions.freeVehicles[idx % extraOptions.freeVehicles.length].vehicle_id,
+      }));
+    }
+    return extraOptions?.availableInstructors || extraOptions?.options || [];
+  }, [extraOptions]);
 
   return (
     <div className="fg-ops">
@@ -1249,22 +1370,75 @@ export default function UserDashboard({
                 </div>
                 <div className="fg-ops-table-wrap">
                   <table className="fg-ops-table">
-                    <thead><tr><th>Type</th><th>Status</th><th>Date</th></tr></thead>
+                    <thead><tr><th>Type</th><th>Status</th><th>Date</th><th className="is-r">File</th></tr></thead>
                     <tbody>
                       {docs.length === 0 ? (
-                        <tr><td colSpan={3} className="fg-ops-empty-row">No documents uploaded yet.</td></tr>
+                        <tr><td colSpan={4} className="fg-ops-empty-row">No documents uploaded yet.</td></tr>
                       ) : (
-                        docs.map((d) => (
-                          <tr key={d.id}>
-                            <td><strong>{d.doc_type || d.docType}</strong></td>
+                        docs.map((d) => {
+                          const docUrl = d.storagePath || d.storage_path || '';
+                          const isViewableUrl = /^https?:\/\//i.test(docUrl);
+                          return (
+                          <tr key={`${d._source || 'doc'}-${d.id}`}>
+                            <td>
+                              <strong>{(d.doc_type || d.docType || '').replace(/_/g, ' ')}</strong>
+                              {(d.file_name || d.fileName) && (
+                                <div style={{ fontSize: 11.5, color: '#6b7280' }}>{d.file_name || d.fileName}</div>
+                              )}
+                            </td>
                             <td><span className={`fg-ops-tag ${d.verified ? 'is-ok' : 'is-warn'}`}>{d.verified ? 'Verified' : 'Pending'}</span></td>
                             <td className="fg-ops-num">{shortDate(d.created_at || d.createdAt)}</td>
+                            <td className="is-r">
+                              {isViewableUrl ? (
+                                <a
+                                  href={docUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="fg-ops-btn is-sm"
+                                  style={{ textDecoration: 'none' }}
+                                >
+                                  <ExternalLink size={12} /> View
+                                </a>
+                              ) : (
+                                <span className="fg-ops-tag">No preview</span>
+                              )}
+                            </td>
                           </tr>
-                        ))
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
                 </div>
+                {!isChild && (
+                  <div className="fg-ops-panel-body" style={{ borderTop: '1px solid #e5e7eb' }}>
+                    <form className="fg-ops-form-stack" onSubmit={handleUploadDoc}>
+                      <strong style={{ fontSize: 13 }}>Upload or Replace Document</strong>
+                      <div className="fg-ops-form-grid is-2">
+                        <div className="fg-ops-field">
+                          <label>Document Type</label>
+                          <select value={uploadDocType} onChange={(e) => setUploadDocType(e.target.value)}>
+                            <option value="ID_PROOF">ID Proof (Aadhaar / PAN / Passport)</option>
+                            <option value="ADDRESS_PROOF">Address Proof</option>
+                            <option value="PHOTO">Passport Photo</option>
+                            <option value="LEARNERS_LICENCE">Learner&apos;s Licence (LL)</option>
+                          </select>
+                        </div>
+                        <div className="fg-ops-field">
+                          <label>File (JPG, PNG, WEBP, PDF · max 5 MB)</label>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,application/pdf"
+                            onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                          />
+                        </div>
+                      </div>
+                      <button type="submit" className="fg-ops-btn" disabled={uploadingDoc}>
+                        {uploadingDoc ? 'Uploading…' : 'Upload Document'}
+                      </button>
+                    </form>
+                  </div>
+                )}
               </div>
 
               {!isChild && (
@@ -1480,13 +1654,68 @@ export default function UserDashboard({
                   <div><strong>Login ID:</strong> <span className="fg-ops-mono">{authUser.loginId || '—'}</span></div>
                   <div><strong>Email:</strong> {authUser.email || '—'}</div>
                   {isParent && (
-                    <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 10 }}>
+                    <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <strong>Linked Children ({linkedChildren.length}):</strong>
                       {linkedChildren.map((c) => (
-                        <div key={c.id} className="fg-ops-panel-meta" style={{ marginTop: 4 }}>
-                          {c.fullName || c.full_name} · {c.loginId || c.phone}
+                        <div key={c.id} className="fg-ops-panel-meta" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span>
+                            <strong>{c.fullName || c.full_name}</strong> · <span className="fg-ops-mono">{c.loginId}</span> · {c.phone || c.email}
+                          </span>
+                          <button
+                            type="button"
+                            className="fg-ops-btn is-sm"
+                            onClick={() => {
+                              setActiveLearnerId(c.id);
+                              onSelectTab('schedule');
+                            }}
+                          >
+                            Switch
+                          </button>
                         </div>
                       ))}
+
+                      {createdChildCreds && (
+                        <div className="fg-ops-alert is-ok" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+                          <strong>Child Login Created — {createdChildCreds.fullName}</strong>
+                          <div>Login ID: <strong className="fg-ops-mono">{createdChildCreds.loginId}</strong></div>
+                          <div>Password: <strong className="fg-ops-mono">{createdChildCreds.password}</strong></div>
+                          <div style={{ fontSize: 11.5 }}>Your child can sign in on the main Sign In screen using this Login ID (or their phone/email) and password.</div>
+                        </div>
+                      )}
+
+                      <form className="fg-ops-form-stack" onSubmit={handleAddChild} style={{ borderTop: '1px solid #e5e7eb', paddingTop: 12, marginTop: 4 }}>
+                        <strong style={{ fontSize: 13 }}>+ Add Another Child</strong>
+                        <div className="fg-ops-form-grid is-2">
+                          <div className="fg-ops-field">
+                            <label>Child Full Name *</label>
+                            <input className="fg-ops-input" value={addChildForm.fullName} onChange={(e) => setAddChildForm({ ...addChildForm, fullName: e.target.value })} required />
+                          </div>
+                          <div className="fg-ops-field">
+                            <label>Relationship</label>
+                            <select className="fg-ops-select" value={addChildForm.relationship} onChange={(e) => setAddChildForm({ ...addChildForm, relationship: e.target.value })}>
+                              <option value="PARENT">Parent</option>
+                              <option value="FATHER">Father</option>
+                              <option value="MOTHER">Mother</option>
+                              <option value="GUARDIAN">Guardian</option>
+                            </select>
+                          </div>
+                          <div className="fg-ops-field">
+                            <label>Child Phone *</label>
+                            <input className="fg-ops-input" placeholder="10-digit mobile" value={addChildForm.phone} onChange={(e) => setAddChildForm({ ...addChildForm, phone: e.target.value })} required />
+                          </div>
+                          <div className="fg-ops-field">
+                            <label>Child Email (optional)</label>
+                            <input type="email" className="fg-ops-input" value={addChildForm.email} onChange={(e) => setAddChildForm({ ...addChildForm, email: e.target.value })} />
+                          </div>
+                        </div>
+                        <div className="fg-ops-field">
+                          <label>Child Login Password * (min 8 chars)</label>
+                          <PasswordInput className="fg-ops-input" value={addChildForm.password} onChange={(e) => setAddChildForm({ ...addChildForm, password: e.target.value })} required />
+                        </div>
+                        <button type="submit" className="fg-ops-btn is-primary" disabled={addingChild}>
+                          {addingChild ? 'Creating Child Login…' : 'Create Child Account & Login'}
+                        </button>
+                      </form>
                     </div>
                   )}
                   {isChild && (

@@ -1,5 +1,6 @@
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
+import { isCloudinaryConfigured, uploadToCloudinary } from '../../utils/cloudinary.js';
 import {
   VEHICLE_DOC_TYPES,
   ALLOWED_MIME_TYPES,
@@ -25,7 +26,20 @@ export const uploadVehicleDocument = asyncHandler(async (req, res) => {
   }
 
   const doc = validateVehicleDocument(req.body || {});
-  const storagePath = `uploads/vehicles/${vehicleId}/${doc.docType.toLowerCase()}-${doc.fileName}`;
+  const rawDataUrl = req.body?.dataUrl || req.body?.contentBase64 || '';
+  let storagePath = `uploads/vehicles/${vehicleId}/${doc.docType.toLowerCase()}-${doc.fileName}`;
+  if (isCloudinaryConfigured() && rawDataUrl) {
+    const uploaded = await uploadToCloudinary({
+      dataUrl: rawDataUrl,
+      mimeType: doc.mimeType,
+      fileName: doc.fileName,
+      subFolder: `vehicles/${vehicleId}`,
+      publicPrefix: doc.docType,
+    });
+    if (uploaded?.secureUrl) {
+      storagePath = uploaded.secureUrl;
+    }
+  }
 
   const { rows } = await pool.query(
     `INSERT INTO fleet.vehicle_documents
@@ -75,10 +89,10 @@ export const verifyVehicleDocument = asyncHandler(async (req, res) => {
   const verified = req.body?.verified === true;
   const { rows } = await pool.query(
     `UPDATE fleet.vehicle_documents
-     SET verified = $2,
-         verified_by = CASE WHEN $2 THEN $3 ELSE NULL END,
-         verified_at = CASE WHEN $2 THEN NOW() ELSE NULL END
-     WHERE id = $1
+     SET verified = $2::boolean,
+         verified_by = CASE WHEN $2::boolean THEN $3::text ELSE NULL END,
+         verified_at = CASE WHEN $2::boolean THEN NOW() ELSE NULL END
+     WHERE id = $1::uuid
      RETURNING *`,
     [req.params.docId, verified, req.user?.userId || null]
   );

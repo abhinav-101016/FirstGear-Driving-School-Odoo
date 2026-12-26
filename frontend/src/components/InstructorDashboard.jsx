@@ -211,6 +211,20 @@ export default function InstructorDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
+  // Keep authUser.profileComplete in sync with onboarding.instructor_profiles
+  useEffect(() => {
+    if (authUser.profileComplete !== false) return;
+    getMyInstructorProfile()
+      .then((res) => {
+        const prof = res?.data || res?.profile || null;
+        if (prof?.profile_complete || prof?.profileComplete) {
+          onUpdateUser?.({ profileComplete: true });
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUser.id, authUser.profileComplete]);
+
   // --- Handlers ---
   const handleCompleteSlot = async (slotId) => {
     setBanner(null);

@@ -160,6 +160,24 @@ router.get(
   ctrl.listVehicles
 );
 
+router.post(
+  '/vehicles',
+  authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),
+  validate(
+    z.object({
+      vehicleId: z.string().min(2).max(64),
+      registrationNo: z.string().min(2).max(40),
+      label: z.string().min(1).max(120),
+      vehicleType: z.enum(['CAR', 'SCOOTER']),
+      transmission: z.enum(['MANUAL', 'AUTOMATIC']).default('MANUAL'),
+      dualControl: z.boolean().default(true),
+      status: z.enum(['AVAILABLE', 'MAINTENANCE', 'BREAKDOWN', 'RETIRED']).default('AVAILABLE'),
+      isActive: z.boolean().default(true),
+    })
+  ),
+  ctrl.upsertVehicle
+);
+
 router.patch(
   '/vehicles/:vehicleId/status',
   authorizeRoles(ROLES.ADMIN, ROLES.FLEET_STAFF, ROLES.OFFICE_STAFF),

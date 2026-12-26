@@ -63,6 +63,41 @@ export async function traceFineViaScheduling(vehicleId, timestampIso, bearerToke
   }
 }
 
+export async function syncVehicleToScheduling(vehicle, bearerToken) {
+  if (!vehicle?.vehicle_id) return { synced: false };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (bearerToken) headers.Authorization = `Bearer ${bearerToken}`;
+    const res = await fetch(`${env.schedulingServiceUrl}/api/scheduling/vehicles`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        vehicleId: vehicle.vehicle_id,
+        registrationNo: vehicle.registration_no,
+        label: vehicle.label,
+        vehicleType: vehicle.vehicle_type,
+        transmission: vehicle.transmission || 'MANUAL',
+        dualControl: vehicle.dual_control !== false,
+        status: vehicle.status || 'AVAILABLE',
+        isActive: vehicle.status !== 'RETIRED',
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      logger.warn('Scheduling vehicle sync returned non-2xx', { status: res.status, vehicleId: vehicle.vehicle_id });
+      return { synced: false, status: res.status };
+    }
+    return { synced: true };
+  } catch (err) {
+    logger.warn('Scheduling unreachable during vehicle sync (non-blocking)', { error: err.message });
+    return { synced: false, error: err.message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function checkSchedulingHealth() {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2000);
