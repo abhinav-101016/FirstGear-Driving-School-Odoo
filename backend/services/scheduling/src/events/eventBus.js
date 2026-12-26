@@ -5,20 +5,34 @@ import { env } from '../config/env.js';
 import { pool } from '../config/db.js';
 import { logger } from '../utils/logger.js';
 
-const QUEUE_NAME = 'firstgear-domain-events';
+const CONSUMER_QUEUES = {
+  audit: 'firstgear-audit-events',
+  notifications: 'firstgear-notification-events',
+  billing: 'firstgear-billing-events',
+};
+
+function targetQueuesFor(eventType, payload = {}) {
+  const targets = [CONSUMER_QUEUES.audit, CONSUMER_QUEUES.notifications];
+  if (
+    eventType === 'EXTRA_LESSON_BOOKED' ||
+    (eventType === 'scheduling.slot.booked' && payload.slotType === 'EXTRA')
+  ) {
+    targets.push(CONSUMER_QUEUES.billing);
+  }
+  return targets;
+}
 
 class ResilientEventBus extends EventEmitter {
   constructor() {
     super();
     this.redis = null;
-    this.queue = null;
+    this.queues = new Map();
     this.mode = 'in-memory';
     this.relayTimer = null;
   }
 
   /**
-   * Initialize Redis + BullMQ connection.
-   * Graceful degradation: if Redis is down or omitted, scheduling continues using outbox + in-memory emitter.
+   * Initialize Redis + BullMQ fan-out queues (one queue per consumer service so jobs are never stolen).
    */
   async init() {
     if (!env.eventBusEnabled || !env.redisUrl) {
@@ -48,18 +62,21 @@ class ResilientEventBus extends EventEmitter {
       await this.redis.connect();
       await this.redis.ping();
 
-      this.queue = new Queue(QUEUE_NAME, {
-        connection: this.redis,
-        defaultJobOptions: {
-          attempts: 5,
-          backoff: { type: 'exponential', delay: 2000 },
-          removeOnComplete: 500,
-          removeOnFail: 1000,
-        },
-      });
+      const defaultJobOptions = {
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 2000 },
+        removeOnComplete: 500,
+        removeOnFail: 1000,
+      };
+
+      for (const queueName of Object.values(CONSUMER_QUEUES)) {
+        this.queues.set(queueName, new Queue(queueName, { connection: this.redis, defaultJobOptions }));
+      }
 
       this.mode = 'redis-bullmq';
-      logger.info('EventBus connected to Redis/BullMQ queue.', { queue: QUEUE_NAME });
+      logger.info('EventBus connected to Redis/BullMQ fan-out queues.', {
+        queues: Object.values(CONSUMER_QUEUES),
+      });
     } catch (err) {
       logger.warn('Redis unavailable at startup; continuing in graceful outbox/in-memory mode.', {
         error: err.message,
@@ -69,10 +86,21 @@ class ResilientEventBus extends EventEmitter {
         this.redis.disconnect();
         this.redis = null;
       }
-      this.queue = null;
+      this.queues.clear();
     }
 
     this.startOutboxRelay();
+  }
+
+  async _enqueueFanOut(envelope) {
+    const targets = targetQueuesFor(envelope.eventType, envelope.payload);
+    await Promise.all(
+      targets.map((queueName) => {
+        const q = this.queues.get(queueName);
+        if (!q) return null;
+        return q.add(envelope.eventType, envelope, { jobId: `${envelope.eventId}:${queueName}` });
+      })
+    );
   }
 
   /**
@@ -88,8 +116,8 @@ class ResilientEventBus extends EventEmitter {
     };
 
     try {
-      if (this.mode === 'redis-bullmq' && this.queue) {
-        await this.queue.add(eventType, envelope);
+      if (this.mode === 'redis-bullmq' && this.queues.size > 0) {
+        await this._enqueueFanOut(envelope);
       } else {
         this.emit(eventType, envelope);
       }
@@ -104,9 +132,6 @@ class ResilientEventBus extends EventEmitter {
     }
   }
 
-  /**
-   * Poll scheduling.outbox_events periodically to flush PENDING events to Redis/BullMQ.
-   */
   startOutboxRelay() {
     if (this.relayTimer || env.outboxPollIntervalMs <= 0) return;
 
@@ -119,7 +144,7 @@ class ResilientEventBus extends EventEmitter {
   }
 
   async flushOutboxBatch(limit = 25) {
-    if (this.mode !== 'redis-bullmq' || !this.queue) return 0;
+    if (this.mode !== 'redis-bullmq' || this.queues.size === 0) return 0;
 
     const { rows } = await pool.query(
       `
@@ -135,13 +160,14 @@ class ResilientEventBus extends EventEmitter {
     let flushed = 0;
     for (const row of rows) {
       try {
-        await this.queue.add(row.event_type, {
+        await this._enqueueFanOut({
           eventId: row.id,
           eventType: row.event_type,
           aggregateType: row.aggregate_type,
           aggregateId: row.aggregate_id,
           payload: row.payload,
           source: 'scheduling-service',
+          occurredAt: new Date().toISOString(),
         });
         await pool.query(
           `UPDATE scheduling.outbox_events SET status = 'PUBLISHED', published_at = NOW(), attempts = attempts + 1 WHERE id = $1`,
@@ -162,7 +188,7 @@ class ResilientEventBus extends EventEmitter {
     return {
       mode: this.mode,
       redisConfigured: Boolean(env.redisUrl),
-      queueName: QUEUE_NAME,
+      queues: Object.values(CONSUMER_QUEUES),
     };
   }
 
@@ -171,10 +197,10 @@ class ResilientEventBus extends EventEmitter {
       clearInterval(this.relayTimer);
       this.relayTimer = null;
     }
-    if (this.queue) {
-      await this.queue.close().catch(() => {});
-      this.queue = null;
+    for (const q of this.queues.values()) {
+      await q.close().catch(() => {});
     }
+    this.queues.clear();
     if (this.redis) {
       await this.redis.quit().catch(() => this.redis.disconnect());
       this.redis = null;

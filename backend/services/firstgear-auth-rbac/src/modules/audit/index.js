@@ -5,6 +5,7 @@ const { ROLES } = require('../auth/constants');
 
 function createAuditModule({ eventBus }) {
   const logs = [];
+  let failedLoginAttempts = 0;
   let shouldFail = false;
 
   const AUDITED_EVENTS = Object.values(EVENT_TYPES);
@@ -30,6 +31,10 @@ function createAuditModule({ eventBus }) {
             payload: safePayload,
             meta: event.meta,
           });
+
+          if (event.eventType === EVENT_TYPES.LOGIN_FAILED || event.eventType === EVENT_TYPES.ACCOUNT_LOCKED) {
+            failedLoginAttempts += 1;
+          }
         },
         { name: `audit:${eventType}` }
       );
@@ -43,6 +48,10 @@ function createAuditModule({ eventBus }) {
   function getLogs({ eventType = null } = {}) {
     if (!eventType) return [...logs];
     return logs.filter((entry) => entry.eventType === eventType);
+  }
+
+  function getFailedLoginAttempts() {
+    return failedLoginAttempts;
   }
 
   function registerRoutes(router, { gateway }) {
@@ -59,6 +68,16 @@ function createAuditModule({ eventBus }) {
     );
 
     router.get(
+      '/api/v1/audit/failed-logins',
+      authenticate,
+      requirePasswordChanged,
+      authorize(ROLES.ADMIN),
+      async (_req, res) => {
+        res.json(200, { failedLoginAttempts });
+      }
+    );
+
+    router.get(
       '/api/v1/audit/dashboard',
       authenticate,
       requirePasswordChanged,
@@ -67,6 +86,7 @@ function createAuditModule({ eventBus }) {
         res.json(200, {
           metrics: {
             totalAuditEvents: logs.length,
+            failedLoginAttempts,
             revenueInr: 0,
             duesInr: 0,
             passRate: 0,
@@ -81,6 +101,7 @@ function createAuditModule({ eventBus }) {
     registerEventListeners,
     registerRoutes,
     getLogs,
+    getFailedLoginAttempts,
     setSimulatedFailure,
   };
 }

@@ -108,6 +108,31 @@ describe('Auth & RBAC core flows', () => {
     const unknown = await ctx.request('POST', '/api/v1/auth/login', { body: { email: 'nobody@firstgear.in', password: 'Wrong@1' } });
     assert.equal(unknown.status, 401);
     assert.equal(unknown.body.error.code, 'INVALID_CREDENTIALS');
+
+    await ctx.app.eventBus.flush();
+    assert.equal(ctx.app.modules.audit.getFailedLoginAttempts(), 5);
+
+    // Unauthenticated rejected
+    assert.equal((await ctx.request('GET', '/api/v1/audit/failed-logins')).status, 401);
+
+    // Admin can read single counter from both /failed-logins and /dashboard
+    await ctx.app.authService.seedAdmin({
+      loginId: 'FG-ADMIN-002',
+      email: 'audit.admin@firstgear.in',
+      phone: '+919822222299',
+      fullName: 'Audit Admin',
+      password: 'AdminPassword@1',
+    });
+    const adminLogin = await ctx.request('POST', '/api/v1/auth/login', {
+      body: { email: 'audit.admin@firstgear.in', password: 'AdminPassword@1' },
+    });
+    const failedRes = await ctx.request('GET', '/api/v1/audit/failed-logins', { token: adminLogin.body.accessToken });
+    assert.equal(failedRes.status, 200);
+    assert.deepEqual(failedRes.body, { failedLoginAttempts: 5 });
+
+    const dashRes = await ctx.request('GET', '/api/v1/audit/dashboard', { token: adminLogin.body.accessToken });
+    assert.equal(dashRes.status, 200);
+    assert.equal(dashRes.body.metrics.failedLoginAttempts, 5);
   });
 
   it('handles logout, logout-all, and immediate deactivation revocation', async () => {

@@ -714,7 +714,7 @@ class AuthService {
 
   async handleInstructorPassed(event) {
     const eventId = event?.eventId;
-    const payload = event?.payload || {};
+    const payload = event?.payload || event?.data || {};
 
     if (!eventId) {
       throw new BadRequestError('INSTRUCTOR_PASSED event missing eventId', 'INVALID_EVENT');

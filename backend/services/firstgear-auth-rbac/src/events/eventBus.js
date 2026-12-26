@@ -2,12 +2,47 @@
 
 const crypto = require('node:crypto');
 
+const QUEUE_NAMES = Object.freeze({
+  AUDIT: 'firstgear-audit-events',
+  NOTIFICATIONS: 'firstgear-notification-events',
+  AUTH: 'firstgear-auth-events',
+  BILLING: 'firstgear-billing-events',
+});
+
+function sanitizeForAudit(payload = {}) {
+  const safe = { ...payload };
+  delete safe.temporaryPassword;
+  delete safe.resetToken;
+  delete safe.password;
+  return safe;
+}
+
+/**
+ * Normalizes Auth events into the canonical envelope expected by Audit & Notifications.
+ */
+function toCanonicalEnvelope(event) {
+  const payload = event.payload || event.data || {};
+  return {
+    eventId: event.eventId || crypto.randomUUID(),
+    eventType: event.eventType,
+    source: event.source || 'auth-service',
+    aggregateType: event.aggregateType || 'user',
+    aggregateId: event.aggregateId || payload.userId || payload.targetUserId || null,
+    actorId: event.actorId || event.meta?.actorId || payload.userId || null,
+    actorRole: event.actorRole || payload.role || null,
+    occurredAt: event.occurredAt || event.timestamp || new Date().toISOString(),
+    timestamp: event.timestamp || event.occurredAt || new Date().toISOString(),
+    payload,
+    meta: event.meta || {},
+  };
+}
+
 /**
  * Async event bus mirroring Redis/BullMQ producer & consumer semantics:
  * - Isolated per-subscriber retries with configurable maxAttempts
  * - Dead-letter queue (DLQ) for exhausted handlers
  * - Failures in async side-effect consumers (Audit, Notifications) NEVER break producers
- * - Supports synchronous `emitAndWait` for critical tests & `publish` for fire-and-forget async side effects
+ * - Supports synchronous `publishAndWait` for tests & `publish` for async side effects
  */
 class EventBus {
   constructor({ maxRetries = 2, retryDelayMs = 5, logger = null } = {}) {
@@ -78,10 +113,6 @@ class EventBus {
     return { ok: false, consumer: entry.name, attempts: attempt, error: lastError };
   }
 
-  /**
-   * Fire-and-forget publish (matches Redis/BullMQ enqueue):
-   * Producer returns immediately with the event envelope; consumer errors are retried & DLQ'd.
-   */
   publish(eventType, payload, options = {}) {
     const event = this.buildEnvelope(eventType, payload, options);
     const list = this.handlers.get(eventType) || [];
@@ -96,10 +127,6 @@ class EventBus {
     return event;
   }
 
-  /**
-   * Publish and await all consumers (useful in tests or for direct event replay like INSTRUCTOR_PASSED).
-   * Still isolates failures into DLQ so one failing consumer never rejects the producer.
-   */
   async publishAndWait(eventType, payload, options = {}) {
     const event = this.buildEnvelope(eventType, payload, options);
     const list = this.handlers.get(eventType) || [];
@@ -115,30 +142,98 @@ class EventBus {
 }
 
 /**
- * Adapter stub showing how Redis/BullMQ plugs into the exact same contract in production.
+ * Production Redis/BullMQ adapter using per-consumer queues (zero job stealing):
+ * - Outbound Auth events fan out to `firstgear-audit-events` (secrets stripped)
+ *   and `firstgear-notification-events` (full credentials for Email/SMS delivery).
+ * - Inbound `firstgear-auth-events` worker dispatches `INSTRUCTOR_PASSED` / `instructor.passed`
+ *   to local subscribers (e.g. AuthService.handleInstructorPassed).
+ * - Accepts injected `{ queues, createWorker }` for testing without live Redis.
  */
-class RedisEventBusAdapter {
-  constructor({ queue, pubSub }) {
-    this.queue = queue;
-    this.pubSub = pubSub;
+class RedisEventBusAdapter extends EventBus {
+  constructor({ queues = null, createWorker = null, ...opts } = {}) {
+    super(opts);
+    this.queues = queues || new Map();
+    this.createWorker = createWorker;
+    this.worker = null;
+  }
+
+  static _getQueue(queues, name) {
+    return queues instanceof Map ? queues.get(name) : queues[name];
+  }
+
+  startConsumer() {
+    if (!this.createWorker || this.worker) return null;
+    this.worker = this.createWorker(QUEUE_NAMES.AUTH, async (job) => {
+      const data = job?.data || {};
+      const eventType = data.eventType || job?.name;
+      const canonical = toCanonicalEnvelope({ ...data, eventType });
+      const normalizedType =
+        eventType === 'instructor.passed' ? EVENT_TYPES.INSTRUCTOR_PASSED : eventType;
+
+      const list = [
+        ...(this.handlers.get(normalizedType) || []),
+        ...(normalizedType !== eventType ? this.handlers.get(eventType) || [] : []),
+      ];
+
+      await Promise.all(list.map((entry) => this._invokeWithRetry(entry, canonical)));
+    });
+    return this.worker;
+  }
+
+  _enqueueFanOut(event) {
+    const canonical = toCanonicalEnvelope(event);
+    const auditEvent = {
+      ...canonical,
+      payload: sanitizeForAudit({
+        ...canonical.payload,
+        ...(canonical.meta && Object.keys(canonical.meta).length ? { meta: canonical.meta } : {}),
+      }),
+    };
+
+    const jobOpts = (queueName) => ({
+      jobId: `${canonical.eventId}:${queueName}`,
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 1000 },
+      removeOnComplete: 500,
+      removeOnFail: 1000,
+    });
+
+    const auditQueue = RedisEventBusAdapter._getQueue(this.queues, QUEUE_NAMES.AUDIT);
+    const notifQueue = RedisEventBusAdapter._getQueue(this.queues, QUEUE_NAMES.NOTIFICATIONS);
+
+    const tasks = [];
+    if (auditQueue) {
+      tasks.push(auditQueue.add(canonical.eventType, auditEvent, jobOpts(QUEUE_NAMES.AUDIT)));
+    }
+    if (notifQueue) {
+      tasks.push(notifQueue.add(canonical.eventType, canonical, jobOpts(QUEUE_NAMES.NOTIFICATIONS)));
+    }
+    return tasks;
   }
 
   publish(eventType, payload, options = {}) {
-    const event = {
-      eventId: options.eventId || crypto.randomUUID(),
-      eventType,
-      timestamp: new Date().toISOString(),
-      payload,
-      meta: options.meta || {},
-    };
-    this.queue.add(eventType, event, {
-      jobId: event.eventId,
-      attempts: options.attempts || 5,
-      backoff: { type: 'exponential', delay: 1000 },
-      removeOnComplete: 1000,
-      removeOnFail: false,
-    });
+    const event = super.publish(eventType, payload, options);
+    const tasks = this._enqueueFanOut(event);
+    if (tasks.length > 0) {
+      const work = Promise.all(
+        tasks.map((t) =>
+          Promise.resolve(t).catch((err) => {
+            if (this.logger && typeof this.logger.error === 'function') {
+              this.logger.error(`[RedisEventBusAdapter] Enqueue failed for ${eventType}: ${err.message}`);
+            }
+          })
+        )
+      ).finally(() => this.pending.delete(work));
+      this.pending.add(work);
+    }
     return event;
+  }
+
+  async close() {
+    if (this.worker && typeof this.worker.close === 'function') {
+      await this.worker.close().catch(() => {});
+      this.worker = null;
+    }
   }
 }
 
@@ -161,9 +256,16 @@ const EVENT_TYPES = Object.freeze({
   USER_STATUS_CHANGED: 'USER_STATUS_CHANGED',
   ACCESS_DENIED: 'ACCESS_DENIED',
 
-  // Cross-module triggers
+  // Cross-module triggers (canonical + dot-case aliases)
   INSTRUCTOR_PASSED: 'INSTRUCTOR_PASSED',
   INSTRUCTOR_PROFILE_COMPLETED: 'INSTRUCTOR_PROFILE_COMPLETED',
 });
 
-module.exports = { EventBus, RedisEventBusAdapter, EVENT_TYPES };
+module.exports = {
+  EventBus,
+  RedisEventBusAdapter,
+  EVENT_TYPES,
+  QUEUE_NAMES,
+  toCanonicalEnvelope,
+  sanitizeForAudit,
+};

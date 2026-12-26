@@ -2,6 +2,12 @@
 
 const crypto = require('node:crypto');
 
+const QUEUE_NAMES = Object.freeze({
+  AUDIT: 'firstgear-audit-events',
+  NOTIFICATIONS: 'firstgear-notification-events',
+  BILLING: 'firstgear-billing-events',
+});
+
 class EventBus {
   constructor({ maxRetries = 2, retryDelayMs = 5, logger = null } = {}) {
     this.handlers = new Map();
@@ -86,6 +92,88 @@ class EventBus {
   }
 }
 
+/**
+ * Production Redis/BullMQ fan-out adapter for Billing:
+ * - Outbound billing events fan out to `firstgear-audit-events` and `firstgear-notification-events`.
+ * - Inbound `firstgear-billing-events` worker triggers EXTRA lesson billing from Scheduling.
+ */
+class RedisEventBusAdapter extends EventBus {
+  constructor({ queues = null, createWorker = null, ...opts } = {}) {
+    super(opts);
+    this.queues = queues || new Map();
+    this.createWorker = createWorker;
+    this.worker = null;
+  }
+
+  static _getQueue(queues, name) {
+    return queues instanceof Map ? queues.get(name) : queues[name];
+  }
+
+  startConsumer() {
+    if (!this.createWorker || this.worker) return null;
+    this.worker = this.createWorker(QUEUE_NAMES.BILLING, async (job) => {
+      const data = job?.data || {};
+      const eventType = data.eventType || job?.name;
+      const list = this.handlers.get(eventType) || [];
+      await Promise.all(list.map((entry) => this._invokeWithRetry(entry, data)));
+    });
+    return this.worker;
+  }
+
+  publish(eventType, payload, options = {}) {
+    const event = super.publish(eventType, payload, options);
+    const canonical = {
+      eventId: event.eventId,
+      eventType: event.eventType,
+      source: 'billing-service',
+      aggregateType: payload.invoiceId ? 'invoice' : payload.payoutId ? 'payout' : 'billing',
+      aggregateId: payload.invoiceId || payload.payoutId || payload.paymentId || payload.packageId || null,
+      actorId: event.meta?.actorId || payload.learnerId || payload.instructorId || null,
+      occurredAt: event.timestamp,
+      payload: {
+        ...payload,
+        ...(payload.amountPaise !== undefined && payload.amountInr === undefined
+          ? { amountInr: Number((payload.amountPaise / 100).toFixed(2)) }
+          : {}),
+      },
+    };
+
+    const targets = [QUEUE_NAMES.AUDIT, QUEUE_NAMES.NOTIFICATIONS];
+    const tasks = targets
+      .map((name) => {
+        const q = RedisEventBusAdapter._getQueue(this.queues, name);
+        if (!q) return null;
+        return Promise.resolve(
+          q.add(canonical.eventType, canonical, {
+            jobId: `${canonical.eventId}:${name}`,
+            attempts: 5,
+            backoff: { type: 'exponential', delay: 1000 },
+            removeOnComplete: 500,
+            removeOnFail: 1000,
+          })
+        ).catch((err) => {
+          if (this.logger && typeof this.logger.error === 'function') {
+            this.logger.error(`[Billing RedisEventBusAdapter] ${name} enqueue failed: ${err.message}`);
+          }
+        });
+      })
+      .filter(Boolean);
+
+    if (tasks.length > 0) {
+      const work = Promise.all(tasks).finally(() => this.pending.delete(work));
+      this.pending.add(work);
+    }
+    return event;
+  }
+
+  async close() {
+    if (this.worker && typeof this.worker.close === 'function') {
+      await this.worker.close().catch(() => {});
+      this.worker = null;
+    }
+  }
+}
+
 const EVENT_TYPES = Object.freeze({
   // Outbound Billing events
   PACKAGE_CREATED: 'PACKAGE_CREATED',
@@ -101,8 +189,9 @@ const EVENT_TYPES = Object.freeze({
   INSTRUCTOR_PAYOUT_PAID: 'INSTRUCTOR_PAYOUT_PAID',
   ACCESS_DENIED: 'ACCESS_DENIED',
 
-  // Inbound cross-module events
+  // Inbound cross-module events (supports both Billing name and Scheduling dot-case name)
   EXTRA_LESSON_BOOKED: 'EXTRA_LESSON_BOOKED',
+  SCHEDULING_SLOT_BOOKED: 'scheduling.slot.booked',
 });
 
-module.exports = { EventBus, EVENT_TYPES };
+module.exports = { EventBus, RedisEventBusAdapter, EVENT_TYPES, QUEUE_NAMES };
