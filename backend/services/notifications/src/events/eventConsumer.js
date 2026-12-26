@@ -39,11 +39,11 @@ class NotificationEventConsumer {
       this.worker = new Worker(
         EVENT_QUEUE_NAME,
         async (job) => {
-          const event = job.data;
+          const event = job.data || {};
           await ingestDomainEvent({
             eventId: event.eventId || `notif-${job.id}`,
             eventType: event.eventType || job.name,
-            payload: event.payload || {},
+            payload: event.payload || event.data || {},
           });
         },
         { connection: this.redis, concurrency: 5 }

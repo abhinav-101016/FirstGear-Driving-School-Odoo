@@ -19,4 +19,4 @@ export const NOTIFICATION_CHANNELS = Object.freeze(['SMS', 'EMAIL', 'WHATSAPP', 
 
 export const REPEAT_BREAKDOWN_THRESHOLD = 2;
 
-export const EVENT_QUEUE_NAME = 'firstgear-domain-events';
+export const EVENT_QUEUE_NAME = 'firstgear-audit-events';

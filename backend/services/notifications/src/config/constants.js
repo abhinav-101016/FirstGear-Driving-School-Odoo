@@ -21,4 +21,4 @@ export const NOTIFICATION_STATUSES = Object.freeze([
   'READ',
 ]);
 
-export const EVENT_QUEUE_NAME = 'firstgear-domain-events';
+export const EVENT_QUEUE_NAME = 'firstgear-notification-events';

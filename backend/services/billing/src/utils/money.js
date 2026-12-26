@@ -44,6 +44,7 @@ function calculateGstBreakdown({
   gstRateBps = 1800,
   gstMode = 'EXCLUSIVE',
   isInterstate = false,
+  //dis=10
 }) {
   if (!Number.isInteger(schoolAmountPaise) || schoolAmountPaise < 0) {
     throw new BadRequestError('schoolAmountPaise must be a non-negative integer', 'INVALID_AMOUNT');
@@ -85,6 +86,9 @@ function calculateGstBreakdown({
   }
 
   const totalPaise = taxableSchoolFeePaise + gstTotalPaise + rtoFeePaise;
+ 
+ // const discount=Math.floor(totalPaise/100)*dis;
+ // totalPaise=totalPaise-discount;
 
   return {
     schoolFeePaise: taxableSchoolFeePaise,

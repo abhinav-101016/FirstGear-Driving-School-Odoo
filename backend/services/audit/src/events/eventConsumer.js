@@ -40,17 +40,34 @@ class DomainEventConsumer {
       this.worker = new Worker(
         EVENT_QUEUE_NAME,
         async (job) => {
-          const event = job.data;
+          const event = job.data || {};
+          const rawPayload = event.payload || event.data || {};
+          const payload = {
+            ...rawPayload,
+            ...(event.meta ? { meta: event.meta } : {}),
+          };
+          // Never persist credentials or reset tokens in immutable audit logs
+          delete payload.temporaryPassword;
+          delete payload.resetToken;
+          delete payload.password;
+
+          const eventType = event.eventType || job.name;
+          const isAuthEvent =
+            !event.source &&
+            /^(LOGIN_|ACCOUNT_|LOGOUT|REFRESH_TOKEN_|PASSWORD_|STAFF_|INSTRUCTOR_CREDENTIALS_|LEARNER_SELF_|PARENT_CHILD_|USER_STATUS_|ACCESS_DENIED)/.test(
+              eventType || ''
+            );
+
           await ingestEvent({
             eventId: event.eventId || job.id,
-            eventType: event.eventType || job.name,
-            source: event.source || 'unknown',
-            aggregateType: event.aggregateType,
-            aggregateId: event.aggregateId,
-            actorId: event.actorId,
-            actorRole: event.actorRole,
-            occurredAt: event.occurredAt,
-            payload: event.payload || {},
+            eventType,
+            source: event.source || (isAuthEvent ? 'auth-service' : 'unknown'),
+            aggregateType: event.aggregateType || (isAuthEvent ? 'user' : undefined),
+            aggregateId: event.aggregateId || rawPayload.userId || rawPayload.targetUserId,
+            actorId: event.actorId || event.meta?.actorId || rawPayload.userId,
+            actorRole: event.actorRole || rawPayload.role,
+            occurredAt: event.occurredAt || event.timestamp,
+            payload,
           });
         },
         { connection: this.redis, concurrency: 5 }

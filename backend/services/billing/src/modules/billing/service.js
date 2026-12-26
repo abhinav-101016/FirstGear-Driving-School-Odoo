@@ -118,6 +118,14 @@ class BillingService {
       },
       { name: 'billing:onExtraLessonBooked' }
     );
+    this.eventBus.subscribe(
+      EVENT_TYPES.SCHEDULING_SLOT_BOOKED,
+      async (event) => {
+        if (event?.payload?.slotType !== 'EXTRA') return;
+        await this.handleExtraLessonBooked(event);
+      },
+      { name: 'billing:onSchedulingSlotBooked' }
+    );
   }
 
   async seedDefaultPackages() {

@@ -52,8 +52,11 @@ async function projectEventToMetrics(client, event, metricDate) {
       }
       break;
 
-    case 'billing.payment.recorded': {
-      const amount = Number(payload.schoolFeeInr ?? payload.amountInr ?? 0);
+    case 'billing.payment.recorded':
+    case 'PAYMENT_RECORDED': {
+      const amount = Number(
+        payload.schoolFeeInr ?? payload.amountInr ?? (payload.amountPaise ? payload.amountPaise / 100 : 0)
+      );
       const govtFee = Number(payload.govtFeeInr ?? 0);
       const courseMap = {
         TWO_WHEELER: 'revenue_two_wheeler_inr',
@@ -164,6 +167,16 @@ async function projectEventToMetrics(client, event, metricDate) {
     case 'fleet.rto.test_failed':
       await client.query(
         `UPDATE audit.daily_metrics SET rto_tests_taken = rto_tests_taken + 1 WHERE metric_date = $1`,
+        [metricDate]
+      );
+      break;
+
+    case 'LOGIN_FAILED':
+    case 'ACCOUNT_LOCKED':
+    case 'auth.login.failed':
+    case 'auth.account.locked':
+      await client.query(
+        `UPDATE audit.daily_metrics SET no_of_failed_logins = no_of_failed_logins + 1 WHERE metric_date = $1`,
         [metricDate]
       );
       break;

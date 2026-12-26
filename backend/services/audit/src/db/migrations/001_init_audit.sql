@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS audit.daily_metrics (
   breakdowns_count              INTEGER NOT NULL DEFAULT 0,
   rto_tests_taken               INTEGER NOT NULL DEFAULT 0,
   rto_tests_passed_first_try    INTEGER NOT NULL DEFAULT 0,
+  no_of_failed_logins           INTEGER NOT NULL DEFAULT 0,
   updated_at                    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
