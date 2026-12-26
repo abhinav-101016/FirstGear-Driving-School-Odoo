@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Bell,
   CheckCircle2,
   ClipboardCheck,
   Home,
@@ -24,6 +25,7 @@ import {
   evaluateCandidate,
   getLearnerById,
   getLearnerInvoices,
+  getMockTestReadiness,
   getRtoAlerts,
   listBillingPackages,
   listEvaluations,
@@ -35,10 +37,12 @@ import {
   registerEnrollmentSelf,
   searchLearners,
   submitLeadOrBooking,
+  triggerInstructorLeave,
   updateRtoApplication,
   upsertInstructorShift,
   verifyDocument,
 } from '../lib/api.js';
+import NotificationsPanel from './NotificationsPanel.jsx';
 
 const STAFF_TABS = [
   { id: 'enquiries', label: 'Enquiries', icon: UserPlus },
@@ -47,6 +51,7 @@ const STAFF_TABS = [
   { id: 'evaluate', label: 'Evaluations', icon: ClipboardCheck },
   { id: 'rto', label: 'RTO Pipeline', icon: ShieldCheck },
   { id: 'billing', label: 'Fees & Dues', icon: IndianRupee },
+  { id: 'notifications', label: 'Alerts & Queue', icon: Bell },
 ];
 
 const LEAD_SOURCES = ['PHONE', 'WALK_IN', 'WHATSAPP', 'WEBSITE', 'REFERRAL'];
@@ -185,6 +190,7 @@ export default function OfficeStaffDashboard({
 
   // RTO Pipeline
   const [rtoApps, setRtoApps] = useState([]);
+  const [mockReadiness, setMockReadiness] = useState([]);
   const [rtoAlerts, setRtoAlerts] = useState({ expiringSoonOrExpired: [], readyToBookTest: [] });
   const [rtoForm, setRtoForm] = useState({
     learnerId: '',
@@ -206,6 +212,7 @@ export default function OfficeStaffDashboard({
     testResult: '',
     dlNumber: '',
     dlIssuedDate: '',
+    parentUserId: '',
   });
 
   // Billing / Offline Fees
@@ -245,15 +252,19 @@ export default function OfficeStaffDashboard({
         const res = await listEvaluations();
         setEvaluations(res?.data || []);
       } else if (tab === 'rto') {
-        const [aRes, alRes] = await Promise.all([
+        const [aRes, alRes, mRes] = await Promise.all([
           listRtoApplications(),
           getRtoAlerts().catch(() => ({ data: { expiringSoonOrExpired: [], readyToBookTest: [] } })),
+          getMockTestReadiness().catch(() => ({ data: [] })),
         ]);
         setRtoApps(aRes?.data || []);
         setRtoAlerts(alRes?.data || { expiringSoonOrExpired: [], readyToBookTest: [] });
+        setMockReadiness(mRes?.data || []);
       } else if (tab === 'billing') {
         const res = await listBillingPackages(false).catch(() => ({ packages: [] }));
         setPackages(res?.packages || []);
+      } else if (tab === 'notifications') {
+        // NotificationsPanel manages its own state
       }
     } catch (err) {
       setBanner({ type: 'error', text: err.message || 'Failed to load data.' });
@@ -527,6 +538,7 @@ export default function OfficeStaffDashboard({
       if (rtoEdit.testResult) payload.testResult = rtoEdit.testResult;
       if (rtoEdit.dlNumber) payload.dlNumber = rtoEdit.dlNumber;
       if (rtoEdit.dlIssuedDate) payload.dlIssuedDate = rtoEdit.dlIssuedDate;
+      if (rtoEdit.parentUserId) payload.parentUserId = rtoEdit.parentUserId.trim();
       await updateRtoApplication(editingRtoId, payload);
       setBanner({ type: 'ok', text: 'RTO application updated.' });
       setEditingRtoId('');
@@ -1094,10 +1106,10 @@ export default function OfficeStaffDashboard({
                 </div>
                 <div className="fg-ops-table-wrap">
                   <table className="fg-ops-table">
-                    <thead><tr><th>Instructor</th><th>Gender</th><th>Specialization</th><th>Shift</th><th>Pick-up</th></tr></thead>
+                    <thead><tr><th>Instructor</th><th>Gender</th><th>Specialization</th><th>Shift</th><th>Pick-up</th><th className="is-r">Leave</th></tr></thead>
                     <tbody>
                       {instructors.length === 0 ? (
-                        <tr><td colSpan={5} className="fg-ops-empty-row">No instructor shifts configured yet.</td></tr>
+                        <tr><td colSpan={6} className="fg-ops-empty-row">No instructor shifts configured yet.</td></tr>
                       ) : (
                         instructors.map((i) => (
                           <tr key={i.instructor_id}>
@@ -1106,6 +1118,23 @@ export default function OfficeStaffDashboard({
                             <td><span className="fg-ops-tag">{i.vehicle_specialization}</span></td>
                             <td className="fg-ops-num">{String(i.shift_start).slice(0, 5)}–{String(i.shift_end).slice(0, 5)}</td>
                             <td>{i.home_pickup_capable ? 'Yes' : 'No'}</td>
+                            <td className="is-r">
+                              <button
+                                type="button"
+                                className="fg-ops-btn is-danger"
+                                onClick={async () => {
+                                  try {
+                                    const today = new Date().toISOString().slice(0, 10);
+                                    await triggerInstructorLeave({ instructorId: i.instructor_id, date: today, reason: 'Marked on leave by Office Staff' });
+                                    setBanner({ type: 'ok', text: `Marked ${i.instructor_name} on leave for ${today}. Affected slots flagged NEEDS_SUBSTITUTE.` });
+                                  } catch (err) {
+                                    setBanner({ type: 'error', text: err.message });
+                                  }
+                                }}
+                              >
+                                Leave Today
+                              </button>
+                            </td>
                           </tr>
                         ))
                       )}
@@ -1283,6 +1312,7 @@ export default function OfficeStaffDashboard({
                       </div>
                       <div className="fg-ops-field"><label>DL Number</label><input className="fg-ops-input" value={rtoEdit.dlNumber} onChange={(e) => setRtoEdit({ ...rtoEdit, dlNumber: e.target.value })} /></div>
                       <div className="fg-ops-field"><label>DL Issued Date</label><input type="date" className="fg-ops-input" value={rtoEdit.dlIssuedDate} onChange={(e) => setRtoEdit({ ...rtoEdit, dlIssuedDate: e.target.value })} /></div>
+                      <div className="fg-ops-field"><label>Parent User ID (optional)</label><input className="fg-ops-input" placeholder="For parent alert" value={rtoEdit.parentUserId} onChange={(e) => setRtoEdit({ ...rtoEdit, parentUserId: e.target.value })} /></div>
                       <button type="submit" className="fg-ops-btn is-primary">Save Update</button>
                     </form>
                   </div>
@@ -1304,7 +1334,15 @@ export default function OfficeStaffDashboard({
                         rtoApps.map((app) => (
                           <tr key={app.id}>
                             <td><strong>{app.learner_name}</strong><div className="fg-ops-panel-meta">{app.course_type}</div></td>
-                            <td><span className={`fg-ops-tag ${app.stage === 'TEST_PASSED' || app.stage === 'DL_ISSUED' ? 'is-ok' : app.stage === 'TEST_FAILED' ? 'is-bad' : 'is-warn'}`}>{app.stage}</span></td>
+                            <td>
+                              <span className={`fg-ops-tag ${app.stage === 'TEST_PASSED' || app.stage === 'DL_ISSUED' ? 'is-ok' : app.stage === 'TEST_FAILED' ? 'is-bad' : 'is-warn'}`}>{app.stage}</span>
+                              {app.review_requested && (
+                                <div className="fg-ops-panel-meta">Review requested · Next: {app.next_course_offered || 'REFRESHER'}</div>
+                              )}
+                              {app.stage === 'TEST_FAILED' && app.extra_lessons_recommended > 0 && (
+                                <div className="fg-ops-panel-meta">Rec: {app.extra_lessons_recommended} extra lessons</div>
+                              )}
+                            </td>
                             <td className="fg-ops-num">{shortDate(app.ll_expiry_date)}</td>
                             <td className="fg-ops-num">{shortDate(app.earliest_test_date)}</td>
                             <td className="fg-ops-num">{shortDate(app.test_date)} {app.test_day_vehicle_id ? `· ${app.test_day_vehicle_id}` : ''}</td>
@@ -1323,6 +1361,7 @@ export default function OfficeStaffDashboard({
                                     testResult: '',
                                     dlNumber: app.dl_number || '',
                                     dlIssuedDate: shortDate(app.dl_issued_date) === '—' ? '' : shortDate(app.dl_issued_date),
+                                    parentUserId: '',
                                   });
                                 }}
                               >
@@ -1336,10 +1375,38 @@ export default function OfficeStaffDashboard({
                   </table>
                 </div>
               </div>
+              <div className="fg-ops-panel">
+                <div className="fg-ops-panel-head">
+                  <h2 className="fg-ops-panel-title">LL Mock Test Readiness</h2>
+                  <span className="fg-ops-panel-meta">{mockReadiness.length} learners tested</span>
+                </div>
+                <div className="fg-ops-table-wrap">
+                  <table className="fg-ops-table">
+                    <thead><tr><th>Learner</th><th className="is-r">Attempts</th><th className="is-r">Best / Latest</th><th>Readiness</th></tr></thead>
+                    <tbody>
+                      {mockReadiness.length === 0 ? (
+                        <tr><td colSpan={4} className="fg-ops-empty-row">No mock test attempts recorded yet.</td></tr>
+                      ) : (
+                        mockReadiness.map((m) => (
+                          <tr key={m.learnerId}>
+                            <td><strong>{m.learnerName}</strong></td>
+                            <td className="is-r">{m.attemptCount ?? m.totalAttempts ?? '—'}</td>
+                            <td className="is-r">{m.bestScorePercent ?? m.latestScorePercent ?? '—'}%</td>
+                            <td><span className={`fg-ops-tag ${m.status === 'READY' ? 'is-ok' : 'is-warn'}`}>{m.status}</span></td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </>
           )}
 
-          {/* ================= 6. OFFLINE FEES & INVOICES ================= */}
+          {/* ================= 6. ALERTS & NOTIFICATION QUEUE ================= */}
+          {tab === 'notifications' && <NotificationsPanel onNotify={onNotify} />}
+
+          {/* ================= 7. OFFLINE FEES & INVOICES ================= */}
           {tab === 'billing' && (
             <>
               <div className="fg-ops-2col">

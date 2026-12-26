@@ -25,7 +25,7 @@ router.get(
 
 router.post(
   '/enroll',
-  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.LEARNER_SELF),
+  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.LEARNER_SELF, ROLES.PARENT),
   validate(v.enrollBodySchema),
   ctrl.enroll
 );
@@ -136,7 +136,14 @@ router.get(
 // Local read-model management (instructors, shifts, vehicles)
 router.get(
   '/instructors',
-  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.INSTRUCTOR, ROLES.PARENT, ROLES.LEARNER_SELF),
+  authorizeRoles(
+    ROLES.ADMIN,
+    ROLES.OFFICE_STAFF,
+    ROLES.INSTRUCTOR,
+    ROLES.PARENT,
+    ROLES.LEARNER_SELF,
+    ROLES.LEARNER_CHILD
+  ),
   ctrl.listInstructors
 );
 

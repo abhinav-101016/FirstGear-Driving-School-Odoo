@@ -23,9 +23,13 @@ export const updateRtoApplicationSchema = z.object({
   testDate: dateSchema.nullable().optional(),
   practicedVehicleId: z.string().max(64).nullable().optional(),
   testDayVehicleId: z.string().max(64).nullable().optional(),
-  testResult: z.enum(['PENDING', 'PASS', 'FAIL']).optional(),
+  testResult: z
+    .enum(['PENDING', 'PASS', 'FAIL', 'PASSED', 'FAILED'])
+    .transform((val) => (val === 'PASSED' ? 'PASS' : val === 'FAILED' ? 'FAIL' : val))
+    .optional(),
   failReason: z.string().max(300).nullable().optional(),
   dlNumber: z.string().max(60).nullable().optional(),
   dlIssuedDate: dateSchema.nullable().optional(),
+  parentUserId: z.string().max(100).nullable().optional(),
   notes: z.string().max(500).nullable().optional(),
 });

@@ -68,6 +68,41 @@ export function mapDomainEventToNotifications(event) {
           totalLessons: payload.totalLessons,
         },
       });
+      jobs.push({
+        channel: 'IN_APP',
+        priority: 'NORMAL',
+        recipientId: payload.learnerId,
+        recipientRole: 'LEARNER',
+        recipientContact: payload.learnerId || 'learner',
+        subject: 'Course locked & scheduled',
+        body: `Your ${payload.courseType} course (${payload.totalLessons} lessons) is confirmed starting ${payload.startDate} at ${payload.startTime}.`,
+      });
+      if (payload.parentUserId) {
+        jobs.push({
+          channel: 'IN_APP',
+          priority: 'NORMAL',
+          recipientId: payload.parentUserId,
+          recipientRole: 'PARENT',
+          recipientContact: payload.parentUserId,
+          subject: `Course booked for ${payload.learnerName || 'your child'}`,
+          body: `${payload.courseType} (${payload.totalLessons} lessons) locked starting ${payload.startDate} at ${payload.startTime}.`,
+        });
+        jobs.push({
+          channel: 'WHATSAPP',
+          priority: 'NORMAL',
+          recipientId: payload.parentUserId,
+          recipientRole: 'PARENT',
+          recipientContact: payload.parentPhone || payload.parentUserId,
+          templateCode: 'ENROLLMENT_CONFIRMED',
+          variables: {
+            learnerName: payload.learnerName || 'Learner',
+            courseType: payload.courseType,
+            startDate: payload.startDate,
+            startTime: payload.startTime,
+            totalLessons: payload.totalLessons,
+          },
+        });
+      }
       if (payload.startDate && payload.startTime) {
         const firstLesson = new Date(`${payload.startDate}T${payload.startTime}:00+05:30`);
         if (!Number.isNaN(firstLesson.getTime())) {
@@ -211,7 +246,22 @@ export function mapDomainEventToNotifications(event) {
       break;
     }
 
-    case 'fleet.rto.test_passed':
+    case 'rto.test_passed':
+    case 'fleet.rto.test_passed': {
+      const nextLabel =
+        payload.courseType === 'TWO_WHEELER'
+          ? 'Car Learner (₹7,500) or Car + Licence (₹10,500)'
+          : 'Refresher (₹700/lesson)';
+      const body = `Congrats ${payload.learnerName || ''}! You passed your driving test. Please leave a quick 1–5 star review in FirstGear — next step: ${nextLabel}.`;
+      jobs.push({
+        channel: 'IN_APP',
+        priority: 'NORMAL',
+        recipientId: payload.learnerId,
+        recipientRole: 'LEARNER',
+        recipientContact: payload.learnerId || 'learner',
+        subject: 'Congratulations — driving test passed!',
+        body,
+      });
       jobs.push({
         channel: 'WHATSAPP',
         priority: 'NORMAL',
@@ -219,25 +269,75 @@ export function mapDomainEventToNotifications(event) {
         recipientRole: 'LEARNER',
         recipientContact: payload.learnerPhone || payload.learnerId || 'pending-phone',
         templateCode: 'RTO_PASS_REVIEW_UPSELL',
-        variables: {
-          nextCourseOffered: payload.nextCourseOffered || 'REFRESHER',
-        },
+        variables: { nextCourseOffered: nextLabel },
       });
+      if (payload.parentUserId) {
+        jobs.push({
+          channel: 'IN_APP',
+          priority: 'NORMAL',
+          recipientId: payload.parentUserId,
+          recipientRole: 'PARENT',
+          recipientContact: payload.parentUserId,
+          subject: `${payload.learnerName || 'Your child'} passed the driving test!`,
+          body,
+        });
+        jobs.push({
+          channel: 'WHATSAPP',
+          priority: 'NORMAL',
+          recipientId: payload.parentUserId,
+          recipientRole: 'PARENT',
+          recipientContact: payload.parentPhone || payload.parentUserId,
+          templateCode: 'RTO_PASS_REVIEW_UPSELL',
+          variables: { nextCourseOffered: nextLabel },
+        });
+      }
       break;
+    }
 
-    case 'fleet.rto.test_failed':
+    case 'rto.test_failed':
+    case 'fleet.rto.test_failed': {
+      const extraCount = payload.extraLessonsRecommended || 3;
+      const body = `Driving test not cleared? Book an extra practice lesson (₹450; ${extraCount} recommended) and request a new RTO retest date from your FirstGear console.`;
       jobs.push({
-        channel: 'SMS',
+        channel: 'IN_APP',
+        priority: 'HIGH',
+        recipientId: payload.learnerId,
+        recipientRole: 'LEARNER',
+        recipientContact: payload.learnerId || 'learner',
+        subject: 'Action needed: book extra lessons & retest',
+        body,
+      });
+      jobs.push({
+        channel: 'WHATSAPP',
         priority: 'NORMAL',
         recipientId: payload.learnerId,
         recipientRole: 'LEARNER',
         recipientContact: payload.learnerPhone || payload.learnerId || 'pending-phone',
         templateCode: 'RTO_FAIL_RETEST_PROMPT',
-        variables: {
-          extraLessons: payload.extraLessonsRecommended || 3,
-        },
+        variables: { extraLessons: extraCount },
       });
+      if (payload.parentUserId) {
+        jobs.push({
+          channel: 'IN_APP',
+          priority: 'HIGH',
+          recipientId: payload.parentUserId,
+          recipientRole: 'PARENT',
+          recipientContact: payload.parentUserId,
+          subject: `Retest needed for ${payload.learnerName || 'your child'}`,
+          body,
+        });
+        jobs.push({
+          channel: 'WHATSAPP',
+          priority: 'NORMAL',
+          recipientId: payload.parentUserId,
+          recipientRole: 'PARENT',
+          recipientContact: payload.parentPhone || payload.parentUserId,
+          templateCode: 'RTO_FAIL_RETEST_PROMPT',
+          variables: { extraLessons: extraCount },
+        });
+      }
       break;
+    }
 
     default:
       break;

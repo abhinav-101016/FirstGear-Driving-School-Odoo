@@ -36,6 +36,9 @@ const ROUTE_RULES = Object.freeze([
   { prefix: '/api/progress', service: 'fleet', requireAuth: true },
   { prefix: '/api/mock-tests', service: 'fleet', requireAuth: true },
   { prefix: '/api/rto', service: 'fleet', requireAuth: true },
+  { prefix: '/api/v1/rto', service: 'fleet', requireAuth: true },
+  { prefix: '/api/v1/reviews/summary', service: 'fleet', requireAuth: false },
+  { prefix: '/api/v1/reviews', service: 'fleet', requireAuth: true },
 
   // 6. Audit, Executive Analytics & Exports (Module 6) — ADMIN ONLY on audits/analytics!
   { prefix: '/api/admin/analytics', service: 'audit', requireAuth: true, adminOnly: true },

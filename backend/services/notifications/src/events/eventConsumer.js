@@ -49,6 +49,14 @@ class NotificationEventConsumer {
         { connection: this.redis, concurrency: 5 }
       );
 
+      this.worker.on('failed', (job, err) => {
+        logger.error('Notification worker job failed', {
+          jobId: job?.id,
+          name: job?.name,
+          error: err.message,
+        });
+      });
+
       this.mode = 'redis-bullmq';
       logger.info('Notification BullMQ Worker listening.', { queue: EVENT_QUEUE_NAME });
     } catch (err) {

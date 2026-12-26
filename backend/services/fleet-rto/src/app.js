@@ -15,6 +15,7 @@ import fleetRoutes from './modules/fleet/fleet.routes.js';
 import progressRoutes from './modules/progress/progress.routes.js';
 import mockTestRoutes from './modules/mockTests/mockTests.routes.js';
 import rtoRoutes from './modules/rto/rto.routes.js';
+import reviewsRoutes from './modules/reviews/reviews.routes.js';
 import { STANDARD_SKILLS, RTO_STAGES, RTO_RULES, MOCK_TEST_RULES } from './config/constants.js';
 
 const devTokenSchema = z.object({
@@ -90,6 +91,8 @@ export function createApp() {
   app.use('/api/progress', progressRoutes);
   app.use('/api/mock-tests', mockTestRoutes);
   app.use('/api/rto', rtoRoutes);
+  app.use('/api/v1/rto', rtoRoutes);
+  app.use('/api/v1/reviews', reviewsRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

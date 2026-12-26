@@ -59,8 +59,9 @@ export function enforceLearnerScope({ param = 'learnerId', allowChildWrite = fal
     }
 
     if (
-      (user.role === ROLES.PARENT || user.role === ROLES.SELF || user.role === ROLES.CHILD) &&
-      user.linkedLearnerId === targetLearnerId
+      (user.role === ROLES.PARENT && user.linkedLearnerId === targetLearnerId) ||
+      ((user.role === ROLES.SELF || user.role === ROLES.CHILD) &&
+        (user.linkedLearnerId || user.userId) === targetLearnerId)
     ) {
       return next();
     }
