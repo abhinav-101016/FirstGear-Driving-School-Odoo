@@ -1,0 +1,456 @@
+/* ==========================================================================
+   FirstGear Driving School — Part 3 Interactive Drawers & Modals Styles
+   High-contrast flat design system (#FFD200 / #0A111F / #FFFFFF / #F5F6F8).
+   ========================================================================== */
+
+.fg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background-color: rgba(10, 17, 31, 0.62);
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+
+.fg-modal-backdrop.is-center {
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+}
+
+.fg-drawer {
+  width: min(100vw, 660px);
+  max-height: 100vh;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 2px solid var(--color-ink);
+}
+
+.fg-dialog {
+  width: min(100%, 700px);
+  max-height: min(92vh, 840px);
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  border-radius: 18px;
+  border: 2px solid var(--color-ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fg-modal-head {
+  background-color: var(--color-brand);
+  color: var(--color-ink);
+  padding: 18px 22px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--color-brand-border);
+}
+
+.fg-modal-head.is-dark {
+  background-color: var(--color-ink);
+  color: #ffffff;
+  border-bottom-color: #1f2937;
+}
+
+.fg-modal-eyebrow {
+  margin: 0 0 3px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.fg-modal-title {
+  margin: 0;
+  font-size: 1.32rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.fg-modal-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1.5px solid currentColor;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fg-modal-close:hover {
+  opacity: 0.72;
+}
+
+.fg-modal-body {
+  padding: 20px 22px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+}
+
+.fg-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background-color: var(--color-surface);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.fg-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: var(--color-ink);
+  color: #ffffff;
+}
+
+.fg-status-pill.is-live {
+  background-color: #166534;
+}
+
+.fg-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1.5px solid var(--color-border);
+  padding-bottom: 12px;
+}
+
+.fg-tab {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fg-tab.is-active {
+  background-color: var(--color-ink);
+  color: #ffffff;
+}
+
+.fg-role-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fg-role-chip {
+  background-color: var(--color-canvas);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.fg-role-chip.is-active {
+  background-color: var(--color-brand);
+  border-color: var(--color-ink);
+}
+
+.fg-panel-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fg-panel-card.is-dark {
+  background-color: var(--color-ink);
+  border-color: var(--color-ink);
+  color: #ffffff;
+}
+
+.fg-panel-card.is-danger {
+  background-color: #fef2f2;
+  border: 1.5px solid #991b1b;
+  color: #7f1d1d;
+}
+
+.fg-panel-card.is-success {
+  background-color: #f0fdf4;
+  border: 1.5px solid #166534;
+  color: #14532d;
+}
+
+.fg-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fg-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fg-kv-box {
+  background-color: var(--color-canvas);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 11px 12px;
+}
+
+.fg-kv-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+}
+
+.fg-kv-val {
+  display: block;
+  margin-top: 2px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--color-ink);
+}
+
+/* ---------- Forms ---------- */
+.fg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fg-field label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.fg-input,
+.fg-select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.fg-input:focus,
+.fg-select:focus {
+  border-color: var(--color-ink);
+  outline: none;
+}
+
+.fg-checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+}
+
+.fg-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.fg-btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--color-ink);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 12px 20px;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.fg-btn-dark:hover {
+  opacity: 0.9;
+}
+
+.fg-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 8px 14px;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.fg-btn-outline:hover {
+  background-color: var(--color-surface);
+}
+
+/* ---------- GST Breakdown Table ---------- */
+.fg-breakdown-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+
+.fg-breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--color-border-strong);
+}
+
+.fg-breakdown-row.is-total {
+  border-bottom: none;
+  border-top: 2px solid var(--color-ink);
+  padding-top: 8px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* ---------- Mock Test ---------- */
+.fg-quiz-option {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid var(--color-border-strong);
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fg-quiz-option.is-selected {
+  border-color: var(--color-ink);
+  background-color: var(--color-brand);
+}
+
+.fg-quiz-option.is-correct {
+  border-color: #166534;
+  background-color: #dcfce7;
+  color: #14532d;
+}
+
+.fg-quiz-option.is-wrong {
+  border-color: #991b1b;
+  background-color: #fee2e2;
+  color: #7f1d1d;
+}
+
+/* ---------- Support Chat ---------- */
+.fg-chat-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 240px;
+}
+
+.fg-chat-bubble {
+  max-width: 86%;
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.fg-chat-bubble.is-bot {
+  align-self: flex-start;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-ink);
+}
+
+.fg-chat-bubble.is-user {
+  align-self: flex-end;
+  background-color: var(--color-ink);
+  color: #ffffff;
+}
+
+.fg-chat-input-row {
+  display: flex;
+  gap: 8px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-canvas);
+}
+
+.fg-skill-toggle-btn {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-ink);
+  background-color: var(--color-canvas);
+  cursor: pointer;
+}
+
+.fg-skill-toggle-btn.is-ready {
+  background-color: #dcfce7;
+  border-color: #166534;
+  color: #166534;
+}
+
+.fg-skill-toggle-btn.is-focus {
+  background-color: var(--color-brand);
+  color: var(--color-ink);
+}
+
+@media (max-width: 560px) {
+  .fg-kv-grid {
+    grid-template-columns: 1fr;
+  }
+}

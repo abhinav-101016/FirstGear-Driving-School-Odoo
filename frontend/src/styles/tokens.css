@@ -1,0 +1,64 @@
+/* ==========================================================================
+   FirstGear Driving School — Visual Design System Tokens
+   High-contrast utility-first palette: #FFD200 / #0A111F / #FFFFFF / #F5F6F8
+   Contrast Rule: Never place white text directly over #FFD200 yellow.
+   ========================================================================== */
+
+:root {
+  /* Brand & Accent */
+  --color-brand: #ffd200;
+  --color-brand-hover: #f0c400;
+  --color-brand-active: #e0b700;
+  --color-brand-border: #e6bd00;
+
+  /* Ink & Neutrals */
+  --color-ink: #0a111f;
+  --color-ink-strong: #111111;
+  --color-ink-soft: #1e293b;
+  --color-muted: #4a5568;
+  --color-muted-light: #64748b;
+
+  /* Surfaces */
+  --color-canvas: #ffffff;
+  --color-surface: #f5f6f8;
+  --color-surface-alt: #eef0f4;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+
+  /* Semantic */
+  --color-pill-bg: #ffffff;
+  --color-pill-text: #0a111f;
+  --color-success: #0f766e;
+  --color-danger: #b91c1c;
+
+  /* Overlays */
+  --hero-scrim: linear-gradient(
+    to top,
+    rgba(10, 17, 31, 0.95) 0%,
+    rgba(10, 17, 31, 0.8) 34%,
+    rgba(10, 17, 31, 0.34) 58%,
+    rgba(10, 17, 31, 0.04) 80%,
+    rgba(10, 17, 31, 0) 100%
+  );
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-wordmark: 'Barlow Condensed', 'Plus Jakarta Sans', sans-serif;
+
+  /* Spacing & Layout */
+  --container-wide: 1560px;
+  --container-content: 1320px;
+  --page-pad-x: clamp(12px, 2vw, 24px);
+  --gutter-hero: 14px;
+
+  /* Radii */
+  --radius-hero: 22px;
+  --radius-card: 16px;
+  --radius-btn: 8px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-med: 240ms;
+}
