@@ -2,7 +2,7 @@
 
 const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { startTestApp } = require('./helpers');
+const { startTestApp, SAMPLE_SIGNUP_DOCS } = require('./helpers');
 const { signJwt } = require('../src/modules/auth/crypto');
 const { PgAuthRepository } = require('../src/modules/auth/repository');
 const { hasPermission, PERMISSIONS } = require('../src/gateway/permissions');
@@ -30,7 +30,7 @@ describe('JWT hardening, security headers, rate limiting, resilience, and Pg ada
 
   it('rejects alg:none, tampered payload, wrong secret, wrong issuer/audience, and expired JWTs', async () => {
     const signup = await ctx.request('POST', '/api/v1/auth/register/self', {
-      body: { email: 'jwt@firstgear.in', phone: '+919888888801', fullName: 'JWT User', password: 'StrongPassword@1' },
+      body: { email: 'jwt@firstgear.in', phone: '+919888888801', fullName: 'JWT User', password: 'StrongPassword@1', documents: SAMPLE_SIGNUP_DOCS },
     });
     const userId = signup.body.user.id;
     const validParts = signup.body.accessToken.split('.');
@@ -108,7 +108,7 @@ describe('JWT hardening, security headers, rate limiting, resilience, and Pg ada
     ctx.app.modules.notifications.setSimulatedFailure(true);
 
     const signup = await ctx.request('POST', '/api/v1/auth/register/self', {
-      body: { email: 'resilient@firstgear.in', phone: '+919899999901', fullName: 'Resilient Learner', password: 'StrongPassword@1' },
+      body: { email: 'resilient@firstgear.in', phone: '+919899999901', fullName: 'Resilient Learner', password: 'StrongPassword@1', documents: SAMPLE_SIGNUP_DOCS },
     });
     assert.equal(signup.status, 201);
 

@@ -23,7 +23,7 @@ const baseUploadDir = path.resolve(env.UPLOAD_DIR);
 
 const storage = multer.diskStorage({
   destination: (req, _file, cb) => {
-    const rawId = req.body?.learnerId || req.params?.learnerId || 'general';
+    const rawId = req.body?.learnerId || req.params?.learnerId || req.body?.userId || req.user?.userId || 'general';
     const safeDirName = String(rawId).replace(/[^a-zA-Z0-9_-]/g, '');
     const targetDir = path.join(baseUploadDir, safeDirName || 'general');
     fs.mkdir(targetDir, { recursive: true }, (err) => cb(err, targetDir));

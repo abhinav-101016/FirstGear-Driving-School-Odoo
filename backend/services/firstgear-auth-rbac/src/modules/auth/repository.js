@@ -19,6 +19,7 @@ class InMemoryAuthRepository {
     this.parentChildLinks = new Map();
     this.passwordResetTokens = new Map();
     this.processedEvents = new Map();
+    this.userDocuments = new Map();
     this._txDepth = 0;
   }
 
@@ -29,6 +30,7 @@ class InMemoryAuthRepository {
       parentChildLinks: clone(this.parentChildLinks),
       passwordResetTokens: clone(this.passwordResetTokens),
       processedEvents: clone(this.processedEvents),
+      userDocuments: clone(this.userDocuments),
     };
   }
 
@@ -38,6 +40,7 @@ class InMemoryAuthRepository {
     this.parentChildLinks = snap.parentChildLinks;
     this.passwordResetTokens = snap.passwordResetTokens;
     this.processedEvents = snap.processedEvents;
+    this.userDocuments = snap.userDocuments;
   }
 
   async withTransaction(fn) {
@@ -356,6 +359,72 @@ class InMemoryAuthRepository {
       eventType,
       processedAt: new Date().toISOString(),
     });
+  }
+
+  // --- user_documents (ID_PROOF, ADDRESS_PROOF, PHOTO, DRIVING_LICENCE, LEARNERS_LICENCE) ---
+
+  async upsertUserDocument(data) {
+    const now = new Date().toISOString();
+    for (const existing of this.userDocuments.values()) {
+      if (existing.userId === data.userId && existing.docType === data.docType) {
+        existing.docNumber = data.docNumber ?? null;
+        existing.expiryDate = data.expiryDate ?? null;
+        existing.fileName = data.fileName;
+        existing.mimeType = data.mimeType;
+        existing.fileSizeBytes = data.fileSizeBytes;
+        existing.storagePath = data.storagePath;
+        existing.checksumSha256 = data.checksumSha256;
+        existing.verified = false;
+        existing.verifiedBy = null;
+        existing.verifiedAt = null;
+        existing.uploadedBy = data.uploadedBy || null;
+        existing.updatedAt = now;
+        return clone(existing);
+      }
+    }
+
+    const doc = {
+      id: data.id || crypto.randomUUID(),
+      userId: data.userId,
+      docType: data.docType,
+      docNumber: data.docNumber ?? null,
+      expiryDate: data.expiryDate ?? null,
+      fileName: data.fileName,
+      mimeType: data.mimeType,
+      fileSizeBytes: data.fileSizeBytes,
+      storagePath: data.storagePath,
+      checksumSha256: data.checksumSha256,
+      verified: false,
+      verifiedBy: null,
+      verifiedAt: null,
+      uploadedBy: data.uploadedBy || null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.userDocuments.set(doc.id, doc);
+    return clone(doc);
+  }
+
+  async findDocumentsByUser(userId) {
+    return [...this.userDocuments.values()]
+      .filter((d) => d.userId === userId)
+      .sort((a, b) => a.docType.localeCompare(b.docType))
+      .map(clone);
+  }
+
+  async findDocumentById(id) {
+    const doc = this.userDocuments.get(id);
+    return doc ? clone(doc) : null;
+  }
+
+  async verifyUserDocument(id, { verified, verifiedBy }) {
+    const doc = this.userDocuments.get(id);
+    if (!doc) return null;
+    doc.verified = Boolean(verified);
+    doc.verifiedBy = verified ? verifiedBy || null : null;
+    doc.verifiedAt = verified ? new Date().toISOString() : null;
+    doc.updatedAt = new Date().toISOString();
+    return clone(doc);
   }
 }
 
@@ -709,6 +778,88 @@ class PgAuthRepository {
        VALUES ($1, $2) ON CONFLICT (event_id) DO NOTHING`,
       [eventId, eventType]
     );
+  }
+
+  static _mapDocument(r) {
+    if (!r) return null;
+    return {
+      id: r.id,
+      userId: r.user_id,
+      docType: r.doc_type,
+      docNumber: r.doc_number,
+      expiryDate: r.expiry_date ? String(r.expiry_date).slice(0, 10) : null,
+      fileName: r.file_name,
+      mimeType: r.mime_type,
+      fileSizeBytes: r.file_size_bytes,
+      storagePath: r.storage_path,
+      checksumSha256: r.checksum_sha256,
+      verified: r.verified,
+      verifiedBy: r.verified_by,
+      verifiedAt: r.verified_at ? new Date(r.verified_at).toISOString() : null,
+      uploadedBy: r.uploaded_by,
+      createdAt: new Date(r.created_at).toISOString(),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    };
+  }
+
+  async upsertUserDocument(data) {
+    const { rows } = await this.client.query(
+      `INSERT INTO auth.user_documents
+        (user_id, doc_type, doc_number, expiry_date, file_name, mime_type, file_size_bytes, storage_path, checksum_sha256, uploaded_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (user_id, doc_type) DO UPDATE SET
+         doc_number = EXCLUDED.doc_number,
+         expiry_date = EXCLUDED.expiry_date,
+         file_name = EXCLUDED.file_name,
+         mime_type = EXCLUDED.mime_type,
+         file_size_bytes = EXCLUDED.file_size_bytes,
+         storage_path = EXCLUDED.storage_path,
+         checksum_sha256 = EXCLUDED.checksum_sha256,
+         verified = FALSE,
+         verified_by = NULL,
+         verified_at = NULL,
+         uploaded_by = EXCLUDED.uploaded_by
+       RETURNING *`,
+      [
+        data.userId,
+        data.docType,
+        data.docNumber ?? null,
+        data.expiryDate ?? null,
+        data.fileName,
+        data.mimeType,
+        data.fileSizeBytes,
+        data.storagePath,
+        data.checksumSha256,
+        data.uploadedBy || null,
+      ]
+    );
+    return PgAuthRepository._mapDocument(rows[0]);
+  }
+
+  async findDocumentsByUser(userId) {
+    const { rows } = await this.client.query(
+      'SELECT * FROM auth.user_documents WHERE user_id = $1 ORDER BY doc_type ASC',
+      [userId]
+    );
+    return rows.map(PgAuthRepository._mapDocument);
+  }
+
+  async findDocumentById(id) {
+    const { rows } = await this.client.query('SELECT * FROM auth.user_documents WHERE id = $1', [id]);
+    return PgAuthRepository._mapDocument(rows[0]);
+  }
+
+  async verifyUserDocument(id, { verified, verifiedBy }) {
+    const { rows } = await this.client.query(
+      `UPDATE auth.user_documents
+       SET verified = $2,
+           verified_by = CASE WHEN $2 THEN $3 ELSE NULL END,
+           verified_at = CASE WHEN $2 THEN NOW() ELSE NULL END
+       WHERE id = $1
+       RETURNING *`,
+      [id, Boolean(verified), verifiedBy || null]
+    );
+    return PgAuthRepository._mapDocument(rows[0]);
   }
 }
 

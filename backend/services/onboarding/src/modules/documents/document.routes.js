@@ -19,6 +19,7 @@ router.use(requireAuth);
 
 router.post(
   '/upload',
+  requireRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.PARENT, ROLES.SELF),
   uploadSingleDocument,
   validate({ body: uploadDocumentBodySchema }),
   enforceLearnerScope({ param: 'learnerId', allowChildWrite: false }),

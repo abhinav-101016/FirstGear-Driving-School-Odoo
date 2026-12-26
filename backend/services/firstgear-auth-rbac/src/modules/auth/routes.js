@@ -212,6 +212,49 @@ function registerAuthRoutes(router, { authService, gateway }) {
       res.json(200, { children });
     }
   );
+
+  // User & Instructor Documents (ID_PROOF, ADDRESS_PROOF, PHOTO, LEARNERS_LICENCE, DRIVING_LICENCE)
+  router.post(
+    '/api/v1/auth/users/:userId/documents',
+    authenticate,
+    gateway.requirePasswordChanged,
+    async (req, res) => {
+      const document = await authService.uploadUserDocument({
+        targetUserId: req.params.userId,
+        document: req.body || {},
+        actor: req.user,
+      });
+      res.json(201, { document });
+    }
+  );
+
+  router.get(
+    '/api/v1/auth/users/:userId/documents',
+    authenticate,
+    gateway.requirePasswordChanged,
+    async (req, res) => {
+      const documents = await authService.listUserDocuments({
+        targetUserId: req.params.userId,
+        actor: req.user,
+      });
+      res.json(200, { documents });
+    }
+  );
+
+  router.patch(
+    '/api/v1/auth/admin/documents/:documentId/verify',
+    authenticate,
+    gateway.requirePasswordChanged,
+    authorize(ROLES.ADMIN, ROLES.OFFICE_STAFF),
+    async (req, res) => {
+      const document = await authService.verifyUserDocument({
+        documentId: req.params.documentId,
+        verified: req.body?.verified,
+        actor: req.user,
+      });
+      res.json(200, { document });
+    }
+  );
 }
 
 module.exports = { registerAuthRoutes };

@@ -99,6 +99,31 @@ CREATE TABLE IF NOT EXISTS auth.processed_events (
   processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Documents collected during signup (ID_PROOF, ADDRESS_PROOF, PHOTO, LEARNERS_LICENCE)
+-- and Instructor DRIVING_LICENCE uploads
+CREATE TABLE IF NOT EXISTS auth.user_documents (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  doc_type        TEXT NOT NULL CHECK (doc_type IN ('ID_PROOF', 'ADDRESS_PROOF', 'PHOTO', 'DRIVING_LICENCE', 'LEARNERS_LICENCE')),
+  doc_number      TEXT,
+  expiry_date     DATE,
+  file_name       TEXT NOT NULL,
+  mime_type       TEXT NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')),
+  file_size_bytes INTEGER NOT NULL CHECK (file_size_bytes > 0 AND file_size_bytes <= 5242880),
+  storage_path    TEXT NOT NULL,
+  checksum_sha256 TEXT NOT NULL,
+  verified        BOOLEAN NOT NULL DEFAULT FALSE,
+  verified_by     UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  verified_at     TIMESTAMPTZ,
+  uploaded_by     UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT user_documents_unique_type UNIQUE (user_id, doc_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_user_documents_user ON auth.user_documents (user_id);
+CREATE INDEX IF NOT EXISTS idx_auth_user_documents_type ON auth.user_documents (doc_type);
+
 -- Keep updated_at current
 CREATE OR REPLACE FUNCTION auth.set_updated_at()
 RETURNS TRIGGER AS $$
@@ -111,5 +136,11 @@ $$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS trg_auth_users_updated_at ON auth.users;
 CREATE TRIGGER trg_auth_users_updated_at
   BEFORE UPDATE ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION auth.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_auth_user_documents_updated_at ON auth.user_documents;
+CREATE TRIGGER trg_auth_user_documents_updated_at
+  BEFORE UPDATE ON auth.user_documents
   FOR EACH ROW
   EXECUTE FUNCTION auth.set_updated_at();

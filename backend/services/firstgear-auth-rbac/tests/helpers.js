@@ -5,6 +5,23 @@ const { EventEmitter } = require('node:events');
 const { createApp } = require('../src/app');
 const { ROLES } = require('../src/modules/auth/constants');
 
+const SAMPLE_PDF_B64 = Buffer.from('%PDF-1.4\n%FirstGear sample doc\n').toString('base64');
+const SAMPLE_SIGNUP_DOCS = [
+  {
+    docType: 'ID_PROOF',
+    docNumber: 'XXXX-XXXX-1234',
+    fileName: 'aadhaar.pdf',
+    mimeType: 'application/pdf',
+    contentBase64: SAMPLE_PDF_B64,
+  },
+  {
+    docType: 'ADDRESS_PROOF',
+    fileName: 'address-bill.pdf',
+    mimeType: 'application/pdf',
+    contentBase64: SAMPLE_PDF_B64,
+  },
+];
+
 function createMockRequest(method, path, headers, rawBody) {
   const req = new Readable({
     read() {
@@ -180,17 +197,17 @@ async function startTestApp(configOverrides = {}) {
 
     // Flow C: Track A (SELF learners A & B)
     const selfA = await request('POST', '/api/v1/auth/register/self', {
-      body: { email: 'self.a@firstgear.in', phone: '+919800000020', fullName: 'Self Learner A', password: 'SelfPassword@1' },
+      body: { email: 'self.a@firstgear.in', phone: '+919800000020', fullName: 'Self Learner A', password: 'SelfPassword@1', documents: SAMPLE_SIGNUP_DOCS },
     });
     const selfB = await request('POST', '/api/v1/auth/register/self', {
-      body: { email: 'self.b@firstgear.in', phone: '+919800000021', fullName: 'Self Learner B', password: 'SelfPassword@1' },
+      body: { email: 'self.b@firstgear.in', phone: '+919800000021', fullName: 'Self Learner B', password: 'SelfPassword@1', documents: SAMPLE_SIGNUP_DOCS },
     });
 
     // Flow C: Track B (PARENT + CHILD pairs A & B)
     const familyA = await request('POST', '/api/v1/auth/register/parent-child', {
       body: {
         parent: { email: 'parent.a@firstgear.in', phone: '+919800000030', fullName: 'Parent A', password: 'ParentPassword@1' },
-        child: { email: 'child.a@firstgear.in', phone: '+919800000031', fullName: 'Child A', password: 'ChildPassword@1' },
+        child: { email: 'child.a@firstgear.in', phone: '+919800000031', fullName: 'Child A', password: 'ChildPassword@1', documents: SAMPLE_SIGNUP_DOCS },
         relationship: 'FATHER',
       },
     });
@@ -201,7 +218,7 @@ async function startTestApp(configOverrides = {}) {
     const familyB = await request('POST', '/api/v1/auth/register/parent-child', {
       body: {
         parent: { email: 'parent.b@firstgear.in', phone: '+919800000032', fullName: 'Parent B', password: 'ParentPassword@1' },
-        child: { email: 'child.b@firstgear.in', phone: '+919800000033', fullName: 'Child B', password: 'ChildPassword@1' },
+        child: { email: 'child.b@firstgear.in', phone: '+919800000033', fullName: 'Child B', password: 'ChildPassword@1', documents: SAMPLE_SIGNUP_DOCS },
         relationship: 'MOTHER',
       },
     });
@@ -231,4 +248,4 @@ async function startTestApp(configOverrides = {}) {
   return { app, request, close, seedAllPersonas };
 }
 
-module.exports = { startTestApp };
+module.exports = { startTestApp, SAMPLE_SIGNUP_DOCS, SAMPLE_PDF_B64 };

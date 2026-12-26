@@ -17,6 +17,7 @@ import {
   changePassword,
   completeSlot,
   dispatchBreakdownSwap,
+  fileToDocumentPayload,
   getLearnerProgress,
   getMyInstructorProfile,
   listInstructorPayouts,
@@ -24,6 +25,7 @@ import {
   listVehicles,
   logLessonProgress,
   updateMyInstructorProfile,
+  uploadUserDocument,
 } from '../lib/api.js';
 
 const INSTRUCTOR_TABS = [
@@ -141,6 +143,8 @@ export default function InstructorDashboard({
     shift: 'MORNING',
     vehicleSpecialization: 'CAR',
   });
+  const [licenceFile, setLicenceFile] = useState(null);
+  const [idProofFile, setIdProofFile] = useState(null);
 
   const loadData = useCallback(async (opts = {}) => {
     setLoading(true);
@@ -344,8 +348,23 @@ export default function InstructorDashboard({
       if (profileForm.emergencyContact.trim()) payload.emergencyContact = profileForm.emergencyContact.trim();
 
       await updateMyInstructorProfile(payload);
+      const targetUserId = authUser.userId || authUser.id;
+      if (licenceFile && targetUserId) {
+        const docPayload = await fileToDocumentPayload(licenceFile, 'DRIVING_LICENCE', {
+          docNumber: payload.licenceNumber,
+          expiryDate: payload.licenceExpiry,
+        });
+        await uploadUserDocument(targetUserId, docPayload);
+      }
+      if (idProofFile && targetUserId) {
+        const idPayload = await fileToDocumentPayload(idProofFile, 'ID_PROOF');
+        await uploadUserDocument(targetUserId, idPayload);
+      }
       onUpdateUser?.({ profileComplete: true, name: payload.fullName });
-      setBanner({ type: 'ok', text: 'Instructor profile saved.' });
+      setBanner({
+        type: 'ok',
+        text: licenceFile ? 'Instructor profile and licence document saved.' : 'Instructor profile saved.',
+      });
     } catch (err) {
       setBanner({ type: 'error', text: err.message });
     }
@@ -943,6 +962,18 @@ export default function InstructorDashboard({
                     <div className="fg-ops-field">
                       <label>Home Address *</label>
                       <input className="fg-ops-input" placeholder="Street, Area, Pune" value={profileForm.address} onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })} required />
+                    </div>
+                    <div className="fg-ops-form-grid is-2">
+                      <div className="fg-ops-field">
+                        <label>Driving Licence Copy {authUser.profileComplete ? '(optional update)' : '*'}</label>
+                        <input type="file" className="fg-ops-input" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={(e) => setLicenceFile(e.target.files?.[0] || null)} required={!authUser.profileComplete} />
+                        {licenceFile && <small style={{ opacity: 0.75 }}>{licenceFile.name}</small>}
+                      </div>
+                      <div className="fg-ops-field">
+                        <label>ID Proof (Aadhaar / PAN, optional)</label>
+                        <input type="file" className="fg-ops-input" accept=".jpg,.jpeg,.png,.webp,.pdf" onChange={(e) => setIdProofFile(e.target.files?.[0] || null)} />
+                        {idProofFile && <small style={{ opacity: 0.75 }}>{idProofFile.name}</small>}
+                      </div>
                     </div>
                     <button type="submit" className="fg-ops-btn is-primary">Save Profile</button>
                   </form>
