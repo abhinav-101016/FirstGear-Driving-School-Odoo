@@ -10,11 +10,13 @@ import {
   FileText,
   IndianRupee,
   LogOut,
+  Menu,
   Plus,
   RefreshCw,
   Search,
   UserPlus,
   Wallet,
+  X,
 } from 'lucide-react';
 import PasswordInput from './PasswordInput.jsx';
 import NotificationsPanel from './NotificationsPanel.jsx';
@@ -87,6 +89,7 @@ export default function AdminDashboard({
   const currentTab = ADMIN_TABS.find((t) => t.id === tab);
 
   const [loading, setLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [banner, setBanner] = useState(null); // { type: 'warn' | 'error' | 'ok', text }
   const [range, setRange] = useState('monthly');
 
@@ -430,11 +433,20 @@ export default function AdminDashboard({
   return (
     <div className="fg-ops">
       {/* Sidebar */}
-      <aside className="fg-ops-sb">
+      <aside className={`fg-ops-sb ${menuOpen ? 'is-open' : ''}`}>
         <div className="fg-ops-brand">
           <span className="fg-ops-mark">FG</span>
           <span className="fg-ops-wordmark">FIRSTGEAR</span>
           <span className="fg-ops-env">Admin</span>
+          <button
+            type="button"
+            className="fg-ops-menu-btn"
+            aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
 
         <nav className="fg-ops-nav" aria-label="Admin navigation">
@@ -446,7 +458,10 @@ export default function AdminDashboard({
                 key={t.id}
                 type="button"
                 className={`fg-ops-nav-btn ${tab === t.id ? 'is-active' : ''}`}
-                onClick={() => onSelectTab(t.id)}
+                onClick={() => {
+                  onSelectTab(t.id);
+                  setMenuOpen(false);
+                }}
               >
                 <Icon size={15} />
                 <span>{t.label}</span>
@@ -831,7 +846,7 @@ export default function AdminDashboard({
                   <form className="fg-ops-toolbar-group" onSubmit={handleLookupInvoices}>
                     <input
                       className="fg-ops-input"
-                      style={{ width: 280 }}
+                      style={{ width: '100%', maxWidth: 280 }}
                       placeholder="Paste Learner UUID"
                       value={lookupLearnerId}
                       onChange={(e) => setLookupLearnerId(e.target.value)}

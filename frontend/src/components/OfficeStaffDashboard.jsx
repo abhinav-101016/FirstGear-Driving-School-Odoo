@@ -7,6 +7,7 @@ import {
   ExternalLink,
   IndianRupee,
   LogOut,
+  Menu,
   Plus,
   RefreshCw,
   Search,
@@ -49,6 +50,7 @@ import {
 } from '../lib/api.js';
 import NotificationsPanel from './NotificationsPanel.jsx';
 import PasswordInput from './PasswordInput.jsx';
+import EmptyState from './EmptyState.jsx';
 
 const STAFF_TABS = [
   { id: 'enquiries', label: 'Enquiries', icon: UserPlus },
@@ -108,6 +110,7 @@ export default function OfficeStaffDashboard({
   const currentTab = STAFF_TABS.find((t) => t.id === tab);
 
   const [loading, setLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [banner, setBanner] = useState(null);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
 
@@ -704,11 +707,20 @@ export default function OfficeStaffDashboard({
   return (
     <div className="fg-ops">
       {/* Sidebar */}
-      <aside className="fg-ops-sb">
+      <aside className={`fg-ops-sb ${menuOpen ? 'is-open' : ''}`}>
         <div className="fg-ops-brand">
           <span className="fg-ops-mark">FG</span>
           <span className="fg-ops-wordmark">FIRSTGEAR</span>
           <span className="fg-ops-env">Staff</span>
+          <button
+            type="button"
+            className="fg-ops-menu-btn"
+            aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
 
         <nav className="fg-ops-nav" aria-label="Staff navigation">
@@ -721,7 +733,10 @@ export default function OfficeStaffDashboard({
                 key={t.id}
                 type="button"
                 className={`fg-ops-nav-btn ${tab === t.id ? 'is-active' : ''}`}
-                onClick={() => onSelectTab(t.id)}
+                onClick={() => {
+                  onSelectTab(t.id);
+                  setMenuOpen(false);
+                }}
               >
                 <Icon size={15} />
                 <span>{t.label}</span>
@@ -953,7 +968,7 @@ export default function OfficeStaffDashboard({
                     </thead>
                     <tbody>
                       {leads.length === 0 ? (
-                        <tr><td colSpan={6} className="fg-ops-empty-row">No enquiries logged yet.</td></tr>
+                        <tr><td colSpan={6} className="fg-ops-empty-row"><EmptyState title="No enquiries logged yet." hint="Click Log Enquiry to capture phone, walk-in, or WhatsApp leads." /></td></tr>
                       ) : (
                         leads.map((l) => (
                           <tr key={l.id}>
@@ -1007,7 +1022,7 @@ export default function OfficeStaffDashboard({
                 <div className="fg-ops-toolbar-group">
                   <input
                     className="fg-ops-input"
-                    style={{ width: 260 }}
+                    style={{ width: '100%', maxWidth: 260 }}
                     placeholder="Search learner name, phone, LL..."
                     value={learnerQuery}
                     onChange={(e) => setLearnerQuery(e.target.value)}
@@ -1091,7 +1106,7 @@ export default function OfficeStaffDashboard({
                     </thead>
                     <tbody>
                       {learners.length === 0 ? (
-                        <tr><td colSpan={6} className="fg-ops-empty-row">No learners found. Register one above.</td></tr>
+                        <tr><td colSpan={6} className="fg-ops-empty-row"><EmptyState title="No learners found." hint="Register a Self or Parent + Child learner above to get started." /></td></tr>
                       ) : (
                         learners.map((ln) => (
                           <tr key={ln.id}>
@@ -1129,7 +1144,7 @@ export default function OfficeStaffDashboard({
                       <thead><tr><th>Document Type</th><th>Status</th><th>Uploaded</th><th className="is-r">Action</th></tr></thead>
                       <tbody>
                         {(selectedLearner.documents || []).length === 0 ? (
-                          <tr><td colSpan={4} className="fg-ops-empty-row">No documents uploaded yet.</td></tr>
+                          <tr><td colSpan={4} className="fg-ops-empty-row"><EmptyState title="No documents uploaded yet." hint="Signup and office-uploaded documents will appear here for verification." /></td></tr>
                         ) : (
                           selectedLearner.documents.map((doc) => {
                             const docUrl = doc.storagePath || doc.storage_path || '';
@@ -1220,7 +1235,7 @@ export default function OfficeStaffDashboard({
                     <thead><tr><th>Instructor</th><th>Gender</th><th>Specialization</th><th>Shift</th><th>Pick-up</th><th className="is-r">Leave</th></tr></thead>
                     <tbody>
                       {instructors.length === 0 ? (
-                        <tr><td colSpan={6} className="fg-ops-empty-row">No instructor shifts configured yet.</td></tr>
+                        <tr><td colSpan={6} className="fg-ops-empty-row"><EmptyState title="No instructor shifts configured yet." hint="Use Add / Update Shift on the left to make instructors bookable." /></td></tr>
                       ) : (
                         instructors.map((i) => (
                           <tr key={i.instructor_id}>
@@ -1307,7 +1322,7 @@ export default function OfficeStaffDashboard({
                         <X size={12} /> Dismiss
                       </button>
                     </div>
-                    <div className="fg-ops-panel-body" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+                    <div className="fg-ops-panel-body fg-ops-creds-grid">
                       <div>
                         <div className="fg-ops-cell-label">Login ID</div>
                         <div className="fg-ops-mono" style={{ fontWeight: 700, marginTop: 4 }}>{issuedCreds.loginId}</div>
@@ -1334,7 +1349,7 @@ export default function OfficeStaffDashboard({
                     <thead><tr><th>Candidate</th><th>Type</th><th className="is-r">Driving</th><th className="is-r">Teaching</th><th className="is-r">Rules</th><th>Result</th></tr></thead>
                     <tbody>
                       {evaluations.length === 0 ? (
-                        <tr><td colSpan={6} className="fg-ops-empty-row">No instructor evaluations recorded yet.</td></tr>
+                        <tr><td colSpan={6} className="fg-ops-empty-row"><EmptyState title="No instructor evaluations recorded yet." hint="Evaluate a candidate on the left — PASS automatically creates their login." /></td></tr>
                       ) : (
                         evaluations.map((ev) => (
                           <tr key={ev.id}>
@@ -1440,7 +1455,7 @@ export default function OfficeStaffDashboard({
                     <thead><tr><th>Learner</th><th>Stage</th><th>LL Expiry</th><th>Earliest Test</th><th>Test Date / Car</th><th className="is-r">Action</th></tr></thead>
                     <tbody>
                       {rtoApps.length === 0 ? (
-                        <tr><td colSpan={6} className="fg-ops-empty-row">No RTO applications yet.</td></tr>
+                        <tr><td colSpan={6} className="fg-ops-empty-row"><EmptyState title="No RTO applications yet." hint="Add a learner above to track the 30-day LL wait and 6-month expiry." /></td></tr>
                       ) : (
                         rtoApps.map((app) => (
                           <tr key={app.id}>
@@ -1496,7 +1511,7 @@ export default function OfficeStaffDashboard({
                     <thead><tr><th>Learner</th><th className="is-r">Attempts</th><th className="is-r">Best / Latest</th><th>Readiness</th></tr></thead>
                     <tbody>
                       {mockReadiness.length === 0 ? (
-                        <tr><td colSpan={4} className="fg-ops-empty-row">No mock test attempts recorded yet.</td></tr>
+                        <tr><td colSpan={4} className="fg-ops-empty-row"><EmptyState title="No mock test attempts recorded yet." hint="Readiness statuses appear once learners submit road-sign quizzes." /></td></tr>
                       ) : (
                         mockReadiness.map((m) => (
                           <tr key={m.learnerId}>
@@ -1597,7 +1612,7 @@ export default function OfficeStaffDashboard({
                 <div className="fg-ops-panel-head">
                   <h2 className="fg-ops-panel-title">Lookup Learner Invoices</h2>
                   <form className="fg-ops-toolbar-group" onSubmit={handleLookupInv}>
-                    <input className="fg-ops-input" style={{ width: 280 }} placeholder="Paste Learner UUID" value={lookupId} onChange={(e) => setLookupId(e.target.value)} />
+                    <input className="fg-ops-input" style={{ width: '100%', maxWidth: 280 }} placeholder="Paste Learner UUID" value={lookupId} onChange={(e) => setLookupId(e.target.value)} />
                     <button type="submit" className="fg-ops-btn"><Search size={13} /> Lookup</button>
                   </form>
                 </div>
@@ -1607,7 +1622,7 @@ export default function OfficeStaffDashboard({
                       <thead><tr><th>Invoice</th><th>Type</th><th>Status</th><th className="is-r">Total</th><th className="is-r">Paid</th><th className="is-r">Balance</th></tr></thead>
                       <tbody>
                         {learnerInvoices.length === 0 ? (
-                          <tr><td colSpan={6} className="fg-ops-empty-row">No invoices found.</td></tr>
+                          <tr><td colSpan={6} className="fg-ops-empty-row"><EmptyState title="No invoices found." hint="Generate a GST invoice above or look up another learner UUID." /></td></tr>
                         ) : (
                           learnerInvoices.map((inv) => (
                             <tr key={inv.id}>

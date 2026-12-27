@@ -664,3 +664,104 @@ a {
     font-size: 0.8rem;
   }
 }
+
+@media (max-width: 640px) {
+  .fg-main-nav-inner {
+    padding: 0 14px;
+    min-height: 62px;
+    gap: 10px;
+  }
+
+  .fg-logo {
+    gap: 6px;
+  }
+
+  .fg-logo-mark {
+    width: 30px;
+    height: 30px;
+    font-size: 0.9rem;
+  }
+
+  .fg-logo-text {
+    font-size: 1.45rem;
+  }
+
+  .fg-nav-right {
+    gap: 8px;
+  }
+
+  .fg-nav-login {
+    display: none;
+  }
+
+  .fg-nav-cta {
+    padding: 8px 14px;
+    font-size: 0.84rem;
+    white-space: nowrap;
+  }
+
+  .fg-mobile-toggle {
+    padding: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 380px) {
+  .fg-logo-text {
+    font-size: 1.25rem;
+  }
+
+  .fg-nav-cta {
+    display: none;
+  }
+}
+
+.fg-mobile-menu {
+  background-color: var(--color-nav);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 10px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fg-mobile-link {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 12px 4px;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.98rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.fg-mobile-link:last-child {
+  border-bottom: none;
+}
+
+.fg-mobile-link:hover {
+  color: #fb923c;
+}
+
+@media (max-width: 560px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  .fg-hero-card {
+    min-height: 360px;
+  }
+
+  .fg-hero-content {
+    padding: 22px 18px;
+  }
+}

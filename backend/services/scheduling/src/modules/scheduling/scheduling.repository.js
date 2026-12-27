@@ -144,7 +144,8 @@ export async function insertEnrollment(data, client) {
       theory_sessions_total, simulator_sessions_total,
       primary_instructor_id, primary_vehicle_id,
       pickup_required, pickup_address, prefer_female_instructor,
-      start_date, end_date, preferred_start_time, status, created_by
+      start_date, end_date, preferred_start_time, status, created_by,
+      payment_invoice_id, payment_status
     )
     VALUES ($1,$2,$3,$4,$5,0,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'ACTIVE',$16)
     RETURNING *, TO_CHAR(preferred_start_time, 'HH24:MI') AS preferred_start_time
@@ -166,6 +167,8 @@ export async function insertEnrollment(data, client) {
       data.endDate,
       data.preferredStartTime,
       data.createdBy || null,
+      data.paymentInvoiceId || null,
+      data.paymentStatus || 'PAID',
     ]
   );
   return rows[0];
@@ -543,6 +546,205 @@ export async function findSlotByVehicleAndMinute(vehicleId, slotDate, minuteOfDa
     LIMIT 1
     `,
     [vehicleId, slotDate, minuteOfDay]
+  );
+  return rows[0] || null;
+}
+
+/**
+ * Acquire deterministic transaction-scoped advisory locks for instructor + vehicle
+ * (sorted order prevents deadlocks under high concurrency).
+ */
+export async function acquireSlotAdvisoryLocks({ instructorId, vehicleId }, client) {
+  const keys = [
+    instructorId ? `hold_inst:${instructorId}` : null,
+    vehicleId ? `hold_veh:${vehicleId}` : null,
+  ]
+    .filter(Boolean)
+    .sort();
+  for (const key of keys) {
+    await getExecutor(client).query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [key]);
+  }
+}
+
+export async function expireStaleHolds(client) {
+  await getExecutor(client).query(
+    `UPDATE scheduling.slot_holds SET status = 'EXPIRED' WHERE status = 'ACTIVE' AND expires_at <= NOW()`
+  );
+}
+
+/**
+ * Return active, unexpired holds overlapping [startMinute, endMinute) on any of the given dates.
+ */
+export async function findOverlappingActiveHolds(
+  { dates, startMinute, endMinute, instructorId = null, vehicleId = null, excludeLearnerId = null, excludeUserId = null },
+  client
+) {
+  const params = [dates, startMinute, endMinute];
+  const filters = [
+    `status = 'ACTIVE'`,
+    `expires_at > NOW()`,
+    `hold_dates && $1::date[]`,
+    `start_minute < $3`,
+    `end_minute > $2`,
+  ];
+
+  if (instructorId || vehicleId) {
+    const pairClauses = [];
+    if (instructorId) {
+      params.push(instructorId);
+      pairClauses.push(`instructor_id = $${params.length}`);
+    }
+    if (vehicleId) {
+      params.push(vehicleId);
+      pairClauses.push(`vehicle_id = $${params.length}`);
+    }
+    filters.push(`(${pairClauses.join(' OR ')})`);
+  }
+
+  if (excludeLearnerId) {
+    params.push(excludeLearnerId);
+    filters.push(`learner_id <> $${params.length}`);
+  }
+  if (excludeUserId) {
+    params.push(excludeUserId);
+    filters.push(`held_by_user_id <> $${params.length}`);
+  }
+
+  const { rows } = await getExecutor(client).query(
+    `
+    SELECT id, learner_id, held_by_user_id, instructor_id, vehicle_id, vehicle_type, course_type,
+           start_date, end_date, TO_CHAR(start_time, 'HH24:MI') AS start_time,
+           TO_CHAR(end_time, 'HH24:MI') AS end_time, start_minute, end_minute,
+           status, expires_at,
+           GREATEST(0, EXTRACT(EPOCH FROM (expires_at - NOW()))::int) AS remaining_seconds
+    FROM scheduling.slot_holds
+    WHERE ${filters.join(' AND ')}
+    ORDER BY expires_at ASC
+    `,
+    params
+  );
+  return rows;
+}
+
+export async function findReusableUserHold(
+  { learnerId, heldByUserId, instructorId, vehicleId, startDate, endDate, startMinute, endMinute },
+  client
+) {
+  const { rows } = await getExecutor(client).query(
+    `
+    SELECT *, TO_CHAR(start_time, 'HH24:MI') AS start_time,
+           TO_CHAR(end_time, 'HH24:MI') AS end_time,
+           GREATEST(0, EXTRACT(EPOCH FROM (expires_at - NOW()))::int) AS remaining_seconds
+    FROM scheduling.slot_holds
+    WHERE status = 'ACTIVE'
+      AND expires_at > NOW()
+      AND learner_id = $1
+      AND held_by_user_id = $2
+      AND instructor_id = $3
+      AND vehicle_id = $4
+      AND start_date = $5
+      AND end_date = $6
+      AND start_minute = $7
+      AND end_minute = $8
+    LIMIT 1
+    `,
+    [learnerId, heldByUserId, instructorId, vehicleId, startDate, endDate, startMinute, endMinute]
+  );
+  return rows[0] || null;
+}
+
+export async function insertSlotHold(data, client) {
+  const { rows } = await getExecutor(client).query(
+    `
+    INSERT INTO scheduling.slot_holds (
+      learner_id, held_by_user_id, instructor_id, vehicle_id, vehicle_type, course_type,
+      start_date, end_date, hold_dates, start_time, end_time, start_minute, end_minute,
+      status, expires_at
+    )
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::date[],$10,$11,$12,$13,'ACTIVE', NOW() + make_interval(secs => $14))
+    RETURNING *, TO_CHAR(start_time, 'HH24:MI') AS start_time,
+              TO_CHAR(end_time, 'HH24:MI') AS end_time,
+              GREATEST(0, EXTRACT(EPOCH FROM (expires_at - NOW()))::int) AS remaining_seconds
+    `,
+    [
+      data.learnerId,
+      data.heldByUserId,
+      data.instructorId,
+      data.vehicleId,
+      data.vehicleType,
+      data.courseType,
+      data.startDate,
+      data.endDate,
+      data.holdDates,
+      data.startTime,
+      data.endTime,
+      data.startMinute,
+      data.endMinute,
+      data.ttlSeconds,
+    ]
+  );
+  return rows[0];
+}
+
+export async function getSlotHoldById(holdId, client) {
+  const { rows } = await getExecutor(client).query(
+    `
+    SELECT *, TO_CHAR(start_time, 'HH24:MI') AS start_time,
+           TO_CHAR(end_time, 'HH24:MI') AS end_time,
+           GREATEST(0, EXTRACT(EPOCH FROM (expires_at - NOW()))::int) AS remaining_seconds
+    FROM scheduling.slot_holds
+    WHERE id = $1
+    `,
+    [holdId]
+  );
+  return rows[0] || null;
+}
+
+export async function listActiveHoldsForUser({ heldByUserId, learnerId = null }, client) {
+  const params = [heldByUserId];
+  let learnerClause = '';
+  if (learnerId) {
+    params.push(learnerId);
+    learnerClause = `OR learner_id = $2`;
+  }
+  const { rows } = await getExecutor(client).query(
+    `
+    SELECT *, TO_CHAR(start_time, 'HH24:MI') AS start_time,
+           TO_CHAR(end_time, 'HH24:MI') AS end_time,
+           GREATEST(0, EXTRACT(EPOCH FROM (expires_at - NOW()))::int) AS remaining_seconds
+    FROM scheduling.slot_holds
+    WHERE status = 'ACTIVE'
+      AND expires_at > NOW()
+      AND (held_by_user_id = $1 ${learnerClause})
+    ORDER BY expires_at ASC
+    `,
+    params
+  );
+  return rows;
+}
+
+export async function releaseSlotHold(holdId, client) {
+  const { rows } = await getExecutor(client).query(
+    `
+    UPDATE scheduling.slot_holds
+    SET status = 'RELEASED'
+    WHERE id = $1 AND status = 'ACTIVE'
+    RETURNING *
+    `,
+    [holdId]
+  );
+  return rows[0] || null;
+}
+
+export async function convertSlotHold(holdId, enrollmentId, client) {
+  const { rows } = await getExecutor(client).query(
+    `
+    UPDATE scheduling.slot_holds
+    SET status = 'CONVERTED', converted_enrollment_id = $2
+    WHERE id = $1 AND status = 'ACTIVE'
+    RETURNING *
+    `,
+    [holdId, enrollmentId]
   );
   return rows[0] || null;
 }

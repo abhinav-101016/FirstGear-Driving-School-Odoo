@@ -21,6 +21,7 @@ import {
 } from './time.utils.js';
 import * as repo from './scheduling.repository.js';
 import { canAccessLearner } from '../../middleware/auth.js';
+import { verifyPaidInvoice } from '../../utils/billingClient.js';
 
 /**
  * Helper: ensure a user has access to view a specific learner's schedule/enrollments.
@@ -39,12 +40,14 @@ function assertLearnerAccess(user, learnerId) {
 /**
  * Find constant (instructor, vehicle) pairs completely free across the entire N-day window.
  */
-export async function findConstantAvailability(query) {
+export async function findConstantAvailability(query, actor = null) {
   const durationMinutes = getLessonDurationMinutes(query.vehicleType, SLOT_TYPES.COURSE);
   const window = assertWithinOperatingHours(query.time, durationMinutes);
   const dates = generateLessonDates(query.startDate, query.days, query.excludeWeekdays || []);
 
-  const [instructors, vehicles, conflicts] = await Promise.all([
+  await repo.expireStaleHolds();
+
+  const [instructors, vehicles, conflicts, activeHolds] = await Promise.all([
     repo.findEligibleInstructors({
       vehicleType: query.vehicleType,
       startMinute: window.startMinute,
@@ -58,10 +61,22 @@ export async function findConstantAvailability(query) {
       startMinute: window.startMinute,
       endMinute: window.endMinute,
     }),
+    repo.findOverlappingActiveHolds({
+      dates,
+      startMinute: window.startMinute,
+      endMinute: window.endMinute,
+      excludeUserId: actor?.userId || null,
+    }),
   ]);
 
-  const busyInstructors = new Set(conflicts.map((c) => c.instructor_id));
-  const busyVehicles = new Set(conflicts.map((c) => c.vehicle_id));
+  const busyInstructors = new Set([
+    ...conflicts.map((c) => c.instructor_id),
+    ...activeHolds.map((h) => h.instructor_id),
+  ]);
+  const busyVehicles = new Set([
+    ...conflicts.map((c) => c.vehicle_id),
+    ...activeHolds.map((h) => h.vehicle_id),
+  ]);
 
   const freeInstructors = instructors.filter((i) => !busyInstructors.has(i.instructor_id));
   const freeVehicles = vehicles.filter((v) => !busyVehicles.has(v.vehicle_id));
@@ -91,6 +106,13 @@ export async function findConstantAvailability(query) {
     freeInstructors,
     freeVehicles,
     suggestedPairs,
+    heldCount: activeHolds.length,
+    heldPairs: activeHolds.map((h) => ({
+      instructorId: h.instructor_id,
+      vehicleId: h.vehicle_id,
+      expiresAt: h.expires_at,
+      remainingSeconds: h.remaining_seconds,
+    })),
     isAvailable: suggestedPairs.length > 0,
   };
 }
@@ -98,9 +120,24 @@ export async function findConstantAvailability(query) {
 /**
  * Atomic transaction: create enrollment + bulk-insert all COURSE slots (10/20/30 days).
  */
-export async function enrollLearner(input, actor) {
+export async function enrollLearner(input, actor, authorization) {
   // Enforce RBAC ownership: PARENT can only enroll linked children; SELF only self; CHILD blocked at route
   assertLearnerAccess(actor, input.learnerId);
+
+  const isSelfOrParent = actor?.role === ROLES.LEARNER_SELF || actor?.role === ROLES.PARENT;
+  let paymentInvoiceId = input.paymentInvoiceId || null;
+  let paymentStatus = 'WAIVED';
+
+  if (isSelfOrParent || paymentInvoiceId) {
+    const verified = await verifyPaidInvoice({
+      invoiceId: paymentInvoiceId,
+      learnerId: input.learnerId,
+      courseType: input.courseType,
+      authorization,
+    });
+    paymentInvoiceId = verified.id;
+    paymentStatus = 'PAID';
+  }
 
   const catalog = COURSE_CATALOG[input.courseType];
   if (!catalog) {
@@ -130,7 +167,7 @@ export async function enrollLearner(input, actor) {
     let chosenVehicleId = input.vehicleId;
 
     if (!chosenInstructorId || !chosenVehicleId) {
-      const [instructors, vehicles, conflicts] = await Promise.all([
+      const [instructors, vehicles, conflicts, activeHolds] = await Promise.all([
         repo.findEligibleInstructors(
           {
             vehicleType,
@@ -150,10 +187,25 @@ export async function enrollLearner(input, actor) {
           },
           client
         ),
+        repo.findOverlappingActiveHolds(
+          {
+            dates,
+            startMinute: window.startMinute,
+            endMinute: window.endMinute,
+            excludeUserId: actor?.userId || null,
+          },
+          client
+        ),
       ]);
 
-      const busyInstructors = new Set(conflicts.map((c) => c.instructor_id));
-      const busyVehicles = new Set(conflicts.map((c) => c.vehicle_id));
+      const busyInstructors = new Set([
+        ...conflicts.map((c) => c.instructor_id),
+        ...activeHolds.map((h) => h.instructor_id),
+      ]);
+      const busyVehicles = new Set([
+        ...conflicts.map((c) => c.vehicle_id),
+        ...activeHolds.map((h) => h.vehicle_id),
+      ]);
 
       if (!chosenInstructorId) {
         const freeInst = instructors.find((i) => !busyInstructors.has(i.instructor_id));
@@ -229,6 +281,36 @@ export async function enrollLearner(input, actor) {
       );
     }
 
+    // Serialize concurrent hold/enroll operations for this instructor+vehicle pair
+    await repo.acquireSlotAdvisoryLocks(
+      { instructorId: instructor.instructor_id, vehicleId: vehicle.vehicle_id },
+      client
+    );
+    await repo.expireStaleHolds(client);
+
+    // Block enrollment if ANOTHER user currently holds this instructor or vehicle in checkout
+    const competingHolds = await repo.findOverlappingActiveHolds(
+      {
+        dates,
+        startMinute: window.startMinute,
+        endMinute: window.endMinute,
+        instructorId: instructor.instructor_id,
+        vehicleId: vehicle.vehicle_id,
+        excludeUserId: actor?.userId || null,
+      },
+      client
+    );
+    if (competingHolds.length > 0) {
+      const first = competingHolds[0];
+      const mins = Math.max(1, Math.ceil((first.remaining_seconds || 60) / 60));
+      throw new AppError(
+        `This instructor/vehicle slot is temporarily held by another learner completing checkout. Try again in ~${mins} min or choose another pair.`,
+        409,
+        'SLOT_HELD',
+        { expiresAt: first.expires_at, remainingSeconds: first.remaining_seconds }
+      );
+    }
+
     const enrollment = await repo.insertEnrollment(
       {
         learnerId: input.learnerId,
@@ -247,6 +329,8 @@ export async function enrollLearner(input, actor) {
         endDate: dates[dates.length - 1],
         preferredStartTime: window.startTime,
         createdBy: actor?.userId || 'SYSTEM',
+        paymentInvoiceId,
+        paymentStatus,
       },
       client
     );
@@ -274,6 +358,11 @@ export async function enrollLearner(input, actor) {
     }));
 
     const slots = await repo.bulkInsertSlots(slotRows, client);
+
+    // Atomically mark the caller's temporary hold as CONVERTED (if present)
+    if (input.holdId) {
+      await repo.convertSlotHold(input.holdId, enrollment.id, client);
+    }
 
     const payload = {
       enrollmentId: enrollment.id,
@@ -1283,4 +1372,148 @@ export async function traceFineDriver(vehicleId, timestampIso) {
         }
       : null,
   };
+}
+
+/**
+ * BookMyShow-style temporary slot hold lock (default 10 minutes TTL).
+ * Serialized with deterministic PostgreSQL advisory locks on instructor + vehicle so
+ * simultaneous clicks from multiple learners never race or double-reserve.
+ */
+export async function createSlotHold(input, actor) {
+  assertLearnerAccess(actor, input.learnerId);
+
+  const catalog = COURSE_CATALOG[input.courseType];
+  if (!catalog) {
+    throw new AppError(`Unknown course type: ${input.courseType}`, 400, 'INVALID_COURSE_TYPE');
+  }
+
+  const vehicleType = input.vehicleType || catalog.vehicleType;
+  const durationMinutes =
+    input.courseType === 'REFRESHER'
+      ? catalog.durationMinutes
+      : getLessonDurationMinutes(vehicleType, SLOT_TYPES.COURSE);
+  const totalLessons = input.days || catalog.defaultLessons;
+  const window = assertWithinOperatingHours(input.startTime, durationMinutes);
+  const dates = generateLessonDates(input.startDate, totalLessons, input.excludeWeekdays || []);
+  const ttlSeconds = env.slotHoldTtlSeconds || 600;
+
+  return withTransaction(async (client) => {
+    await repo.acquireSlotAdvisoryLocks(
+      { instructorId: input.instructorId, vehicleId: input.vehicleId },
+      client
+    );
+    await repo.expireStaleHolds(client);
+
+    // Validate instructor & vehicle exist and are active
+    const [instructor, vehicle] = await Promise.all([
+      repo.getInstructorById(input.instructorId, client),
+      repo.getVehicleById(input.vehicleId, client),
+    ]);
+    if (!instructor || !instructor.is_active) {
+      throw new AppError('Instructor not found or inactive.', 404, 'INSTRUCTOR_NOT_FOUND');
+    }
+    if (!vehicle || !vehicle.is_active || vehicle.status !== 'AVAILABLE') {
+      throw new AppError('Vehicle is not available for reservation.', 409, 'VEHICLE_UNAVAILABLE');
+    }
+
+    // Idempotent reuse if this exact user/learner already holds this exact slot
+    const existing = await repo.findReusableUserHold(
+      {
+        learnerId: input.learnerId,
+        heldByUserId: actor.userId,
+        instructorId: input.instructorId,
+        vehicleId: input.vehicleId,
+        startDate: dates[0],
+        endDate: dates[dates.length - 1],
+        startMinute: window.startMinute,
+        endMinute: window.endMinute,
+      },
+      client
+    );
+    if (existing) {
+      return { hold: existing, reused: true, ttlSeconds };
+    }
+
+    // Check permanent booked slots
+    const booked = await repo.findOverlappingBookings(
+      { dates, startMinute: window.startMinute, endMinute: window.endMinute },
+      client
+    );
+    const instructorBooked = booked.some((b) => b.instructor_id === input.instructorId);
+    const vehicleBooked = booked.some((b) => b.vehicle_id === input.vehicleId);
+    if (instructorBooked || vehicleBooked) {
+      throw new AppError(
+        `This ${instructorBooked ? 'instructor' : 'vehicle'} was just booked for this time slot. Please pick another pair.`,
+        409,
+        instructorBooked ? 'INSTRUCTOR_CONFLICT' : 'VEHICLE_CONFLICT'
+      );
+    }
+
+    // Check competing active holds from other users
+    const competing = await repo.findOverlappingActiveHolds(
+      {
+        dates,
+        startMinute: window.startMinute,
+        endMinute: window.endMinute,
+        instructorId: input.instructorId,
+        vehicleId: input.vehicleId,
+        excludeUserId: actor.userId,
+      },
+      client
+    );
+    if (competing.length > 0) {
+      const first = competing[0];
+      const mins = Math.max(1, Math.ceil((first.remaining_seconds || 60) / 60));
+      throw new AppError(
+        `Another learner is currently checking out with this ${first.instructor_id === input.instructorId ? 'instructor' : 'vehicle'}. Try again in ~${mins} min or choose another pair.`,
+        409,
+        'SLOT_HELD',
+        { expiresAt: first.expires_at, remainingSeconds: first.remaining_seconds }
+      );
+    }
+
+    const hold = await repo.insertSlotHold(
+      {
+        learnerId: input.learnerId,
+        heldByUserId: actor.userId,
+        instructorId: input.instructorId,
+        vehicleId: input.vehicleId,
+        vehicleType,
+        courseType: input.courseType,
+        startDate: dates[0],
+        endDate: dates[dates.length - 1],
+        holdDates: dates,
+        startTime: window.startTime,
+        endTime: window.endTime,
+        startMinute: window.startMinute,
+        endMinute: window.endMinute,
+        ttlSeconds,
+      },
+      client
+    );
+
+    return { hold, reused: false, ttlSeconds };
+  });
+}
+
+export async function getMySlotHolds(actor, learnerId = null) {
+  await repo.expireStaleHolds();
+  if (learnerId) assertLearnerAccess(actor, learnerId);
+  return repo.listActiveHoldsForUser({
+    heldByUserId: actor.userId,
+    learnerId: learnerId || actor.linkedLearnerId || null,
+  });
+}
+
+export async function releaseHold(holdId, actor) {
+  const hold = await repo.getSlotHoldById(holdId);
+  if (!hold) {
+    throw new AppError('Slot hold not found.', 404, 'HOLD_NOT_FOUND');
+  }
+  const isStaff = actor.role === ROLES.ADMIN || actor.role === ROLES.OFFICE_STAFF;
+  if (!isStaff && hold.held_by_user_id !== actor.userId && !canAccessLearner(actor, hold.learner_id)) {
+    throw new AppError('Not authorized to release this slot hold.', 403, 'FORBIDDEN');
+  }
+  const released = await repo.releaseSlotHold(holdId);
+  return { released: Boolean(released), holdId };
 }

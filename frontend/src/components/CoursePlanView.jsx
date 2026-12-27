@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BookOpen, CheckCircle2, Lock, Unlock } from 'lucide-react';
 import {
+  createLearnerCheckout,
   enrollInCoursePlan,
   getMyCourseEnrollments,
   listCoursePlans,
 } from '../lib/api.js';
+import CourseCheckoutModal from './CourseCheckoutModal.jsx';
 
 export default function CoursePlanView({
   learnerId,
@@ -18,6 +20,8 @@ export default function CoursePlanView({
   const [enrollments, setEnrollments] = useState([]);
   const [activeEnrollmentId, setActiveEnrollmentId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [checkout, setCheckout] = useState(null);
+  const [initiatingId, setInitiatingId] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -42,14 +46,34 @@ export default function CoursePlanView({
   }, [load]);
 
   const handleJoin = async (plan) => {
-    if (!learnerId || !learnerName) return;
+    if (!learnerId || !learnerName || isChild) return;
+    setInitiatingId(plan.id);
     try {
-      await enrollInCoursePlan(plan.id, { learnerId, learnerName });
-      onNotify?.(`Enrolled in "${plan.title}" — Day 1 is now open!`, 'success');
-      await load();
+      const res = await createLearnerCheckout(learnerId, {
+        courseType: plan.course_type,
+      });
+      if (!res?.invoice) {
+        throw new Error('Could not initialize payment invoice.');
+      }
+      setCheckout({ plan, invoice: res.invoice });
     } catch (err) {
       onBanner?.({ type: 'error', text: err.message });
+    } finally {
+      setInitiatingId('');
     }
+  };
+
+  const handleCheckoutPaid = async (paidInvoice) => {
+    if (!checkout?.plan) return;
+    const { plan } = checkout;
+    await enrollInCoursePlan(plan.id, {
+      learnerId,
+      learnerName,
+      paymentInvoiceId: paidInvoice.id,
+    });
+    setCheckout(null);
+    onNotify?.(`Payment complete! "${plan.title}" unlocked — Day 1 is now open.`, 'success');
+    await load();
   };
 
   const activeEnr = enrollments.find((e) => e.id === activeEnrollmentId) || enrollments[0] || null;
@@ -119,7 +143,7 @@ export default function CoursePlanView({
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(250px, 100%), 1fr))', gap: 12 }}>
                 {activeEnr.days.map((d) => {
                   const locked = d.status === 'LOCKED';
                   const completed = d.status === 'COMPLETED';
@@ -210,7 +234,7 @@ export default function CoursePlanView({
               No instructor courses have been published yet. Check back once your instructor publishes a course.
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))', gap: 12 }}>
               {published.map((p) => {
                 const alreadyJoined = joinedPlanIds.has(p.id);
                 return (
@@ -243,8 +267,9 @@ export default function CoursePlanView({
                           type="button"
                           className="fg-ops-btn is-primary is-sm"
                           onClick={() => handleJoin(p)}
+                          disabled={initiatingId === p.id}
                         >
-                          Start Course (Unlock Day 1)
+                          {initiatingId === p.id ? 'Preparing Checkout…' : 'Pay & Unlock Day 1'}
                         </button>
                       )}
                     </div>
@@ -255,6 +280,17 @@ export default function CoursePlanView({
           )}
         </div>
       </div>
+      {!isChild && checkout && (
+        <CourseCheckoutModal
+          open={Boolean(checkout)}
+          learnerId={learnerId}
+          learnerName={learnerName}
+          courseTitle={checkout.plan?.title}
+          invoice={checkout.invoice}
+          onClose={() => setCheckout(null)}
+          onPaid={handleCheckoutPaid}
+        />
+      )}
     </div>
   );
 }

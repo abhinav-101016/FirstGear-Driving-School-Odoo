@@ -9,6 +9,7 @@ import {
   FileCheck2,
   IndianRupee,
   LogOut,
+  Menu,
   RefreshCw,
   ShieldCheck,
   Star,
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react';
 import PasswordInput from './PasswordInput.jsx';
 import CoursePlanView from './CoursePlanView.jsx';
+import CourseCheckoutModal from './CourseCheckoutModal.jsx';
+import EmptyState from './EmptyState.jsx';
 import {
   addChildAccount,
   bookExtraLesson,
@@ -26,6 +29,8 @@ import {
   changePassword,
   checkAvailability,
   checkExtraAvailable,
+  createLearnerCheckout,
+  createSlotHold,
   enrollCourse,
   fetchUserDocuments,
   fileToDocumentPayload,
@@ -47,6 +52,7 @@ import {
   listSlots,
   markNotificationRead,
   payLearnerInvoice,
+  releaseSlotHold,
   rescheduleSlot,
   submitESign,
   submitMockTest,
@@ -123,6 +129,7 @@ export default function UserDashboard({
   const currentTab = tabs.find((t) => t.id === tab);
 
   const [loading, setLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [banner, setBanner] = useState(null);
 
   // Linked accounts (Parent chooses child; Child sees parent)
@@ -191,6 +198,8 @@ export default function UserDashboard({
   const [billingSummary, setBillingSummary] = useState(null);
   const [payingInv, setPayingInv] = useState(null);
   const [payForm, setPayForm] = useState({ amountInr: '', method: 'UPI', reference: '' });
+  const [courseCheckout, setCourseCheckout] = useState(null);
+  const [initiatingEnroll, setInitiatingEnroll] = useState(false);
 
   // Inbox, Preferences & Password
   const [inbox, setInbox] = useState([]);
@@ -345,11 +354,15 @@ export default function UserDashboard({
   };
 
   const handleEnrollConstant = async (instructorId, vehicleId) => {
+    if (isChild) return;
     setBanner(null);
+    setInitiatingEnroll(true);
+    let createdHold = null;
     try {
-      await enrollCourse({
-        learnerId: activeLearnerId || authUser.id,
-        learnerName: activeLearnerName,
+      const targetLearnerId = activeLearnerId || authUser.id;
+      // 1. BookMyShow-style atomic slot hold (prevents another user locking the same pair during checkout)
+      const holdRes = await createSlotHold({
+        learnerId: targetLearnerId,
         courseType: availForm.courseType,
         vehicleType: availForm.vehicleType,
         instructorId,
@@ -357,16 +370,74 @@ export default function UserDashboard({
         startDate: availForm.startDate,
         startTime: availForm.time,
         days: Number(availForm.days),
-        pickupRequired: Boolean(availForm.pickupRequired),
-        pickupAddress: availForm.pickupRequired ? availForm.pickupAddress.trim() : null,
-        preferFemaleInstructor: Boolean(availForm.preferFemale),
       });
-      setBanner({ type: 'ok', text: `Enrolled! Constant instructor ${instructorId} and vehicle ${vehicleId} locked.` });
-      setAvailResult(null);
-      loadData(true);
+      createdHold = holdRes?.data?.hold || null;
+
+      // 2. Initiate GST checkout invoice
+      const res = await createLearnerCheckout(targetLearnerId, {
+        courseType: availForm.courseType,
+      });
+      if (!res?.invoice) {
+        throw new Error('Could not initialize payment invoice.');
+      }
+      setCourseCheckout({
+        instructorId,
+        vehicleId,
+        courseType: availForm.courseType,
+        courseTitle: res.package?.name || availForm.courseType.replace(/_/g, ' '),
+        invoice: res.invoice,
+        hold: createdHold,
+      });
     } catch (err) {
+      // Never leave a stranded hold if invoice creation fails
+      if (createdHold?.id) {
+        releaseSlotHold(createdHold.id).catch(() => {});
+      }
       setBanner({ type: 'error', text: err.message });
+    } finally {
+      setInitiatingEnroll(false);
     }
+  };
+
+  const handleCloseCourseCheckout = async () => {
+    const holdId = courseCheckout?.hold?.id;
+    setCourseCheckout(null);
+    if (holdId) {
+      try {
+        await releaseSlotHold(holdId);
+        setBanner({ type: 'ok', text: 'Reservation cancelled — instructor & vehicle released for other learners.' });
+      } catch {
+        // Already expired/released
+      }
+    }
+  };
+
+  const handleCourseCheckoutPaid = async (paidInvoice) => {
+    if (!courseCheckout) return;
+    const { instructorId, vehicleId, courseType, hold } = courseCheckout;
+    await enrollCourse({
+      learnerId: activeLearnerId || authUser.id,
+      learnerName: activeLearnerName,
+      courseType,
+      vehicleType: availForm.vehicleType,
+      instructorId,
+      vehicleId,
+      startDate: availForm.startDate,
+      startTime: availForm.time,
+      days: Number(availForm.days),
+      pickupRequired: Boolean(availForm.pickupRequired),
+      pickupAddress: availForm.pickupRequired ? availForm.pickupAddress.trim() : null,
+      preferFemaleInstructor: Boolean(availForm.preferFemale),
+      paymentInvoiceId: paidInvoice.id,
+      ...(hold?.id ? { holdId: hold.id } : {}),
+    });
+    setCourseCheckout(null);
+    setAvailResult(null);
+    setBanner({
+      type: 'ok',
+      text: `Payment complete! Constant instructor ${instructorId} and vehicle ${vehicleId} locked for ${availForm.days} days.`,
+    });
+    loadData(true);
   };
 
   const handleCheckExtra = async (e) => {
@@ -866,11 +937,20 @@ export default function UserDashboard({
   return (
     <div className="fg-ops">
       {/* Sidebar */}
-      <aside className="fg-ops-sb">
+      <aside className={`fg-ops-sb ${menuOpen ? 'is-open' : ''}`}>
         <div className="fg-ops-brand">
           <span className="fg-ops-mark">FG</span>
           <span className="fg-ops-wordmark">FIRSTGEAR</span>
           <span className="fg-ops-env">{isParent ? 'Parent' : isChild ? 'Child' : 'Learner'}</span>
+          <button
+            type="button"
+            className="fg-ops-menu-btn"
+            aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
 
         <nav className="fg-ops-nav" aria-label="User navigation">
@@ -882,7 +962,10 @@ export default function UserDashboard({
                 key={t.id}
                 type="button"
                 className={`fg-ops-nav-btn ${tab === t.id ? 'is-active' : ''}`}
-                onClick={() => onSelectTab(t.id)}
+                onClick={() => {
+                  onSelectTab(t.id);
+                  setMenuOpen(false);
+                }}
               >
                 <Icon size={15} />
                 <span>{t.label}</span>
@@ -1016,7 +1099,7 @@ export default function UserDashboard({
                     </thead>
                     <tbody>
                       {slots.length === 0 ? (
-                        <tr><td colSpan={6} className="fg-ops-empty-row">No lessons booked yet.</td></tr>
+                        <tr><td colSpan={6} className="fg-ops-empty-row"><EmptyState title="No lessons booked yet." hint="Start a course below to lock a constant instructor and fill your timetable." /></td></tr>
                       ) : (
                         slots.map((s) => (
                           <tr key={s.id}>
@@ -1083,8 +1166,13 @@ export default function UserDashboard({
                     </form>
                     {availResult && (
                       <div style={{ marginTop: 12 }}>
+                        {availResult.heldCount > 0 && (
+                          <div className="fg-ops-notice-orange" style={{ marginBottom: 10 }}>
+                            {availResult.heldCount} instructor/vehicle slot{availResult.heldCount > 1 ? 's are' : ' is'} temporarily held by another learner in checkout. Unpaid holds expire automatically after 10 minutes.
+                          </div>
+                        )}
                         {availPairs.length === 0 ? (
-                          <div className="fg-ops-panel-meta">No constant instructor+vehicle pair free for all {availForm.days} days at {availForm.time}. Try another time.</div>
+                          <div className="fg-ops-notice-orange">No instructor and vehicle pair is free for all {availForm.days} days at {availForm.time}. Try another start date or time slot.</div>
                         ) : (
                           <div className="fg-ops-table-wrap">
                             <table className="fg-ops-table">
@@ -1098,9 +1186,10 @@ export default function UserDashboard({
                                       <button
                                         type="button"
                                         className="fg-ops-btn is-primary is-sm"
+                                        disabled={initiatingEnroll}
                                         onClick={() => handleEnrollConstant(pair.instructorId || pair.instructor?.instructor_id, pair.vehicleId || pair.vehicle?.vehicle_id)}
                                       >
-                                        Lock &amp; Enroll
+                                        {initiatingEnroll ? 'Preparing…' : 'Pay & Lock Course'}
                                       </button>
                                     </td>
                                   </tr>
@@ -1197,7 +1286,7 @@ export default function UserDashboard({
                   <thead><tr><th>Instructor</th><th>Gender</th><th>Specialization</th><th>Shift</th><th>Pick-Up</th></tr></thead>
                   <tbody>
                     {instructors.length === 0 ? (
-                      <tr><td colSpan={5} className="fg-ops-empty-row">No instructors listed yet.</td></tr>
+                      <tr><td colSpan={5} className="fg-ops-empty-row"><EmptyState title="No instructors listed yet." hint="Once instructors complete their profiles, they will appear here." /></td></tr>
                     ) : (
                       instructors.map((i) => (
                         <tr key={i.instructor_id}>
@@ -1310,7 +1399,7 @@ export default function UserDashboard({
                     <thead><tr><th>Date</th><th className="is-r">Score</th><th>Result</th></tr></thead>
                     <tbody>
                       {(mockHistory.attempts || []).length === 0 ? (
-                        <tr><td colSpan={3} className="fg-ops-empty-row">No past attempts yet.</td></tr>
+                        <tr><td colSpan={3} className="fg-ops-empty-row"><EmptyState title="No past attempts yet." hint="Complete the road-signs quiz to check your LL exam readiness." /></td></tr>
                       ) : (
                         mockHistory.attempts.map((a) => (
                           <tr key={a.id}>
@@ -1341,7 +1430,7 @@ export default function UserDashboard({
                   <thead><tr><th>Stage</th><th>LL Issued</th><th>Min Test (+30d)</th><th>LL Expiry (+6m)</th><th>Test Date / Car</th></tr></thead>
                   <tbody>
                     {rtoApps.length === 0 ? (
-                      <tr><td colSpan={5} className="fg-ops-empty-row">No RTO application filed yet.</td></tr>
+                      <tr><td colSpan={5} className="fg-ops-empty-row"><EmptyState title="No RTO application filed yet." hint="Office Staff will create your RTO application and LL date tracker here." /></td></tr>
                     ) : (
                       rtoApps.map((a) => (
                         <tr key={a.id}>
@@ -1373,7 +1462,7 @@ export default function UserDashboard({
                     <thead><tr><th>Type</th><th>Status</th><th>Date</th><th className="is-r">File</th></tr></thead>
                     <tbody>
                       {docs.length === 0 ? (
-                        <tr><td colSpan={4} className="fg-ops-empty-row">No documents uploaded yet.</td></tr>
+                        <tr><td colSpan={4} className="fg-ops-empty-row"><EmptyState title="No documents uploaded yet." hint="Use the upload form below to add your ID proof, address proof, or photo." /></td></tr>
                       ) : (
                         docs.map((d) => {
                           const docUrl = d.storagePath || d.storage_path || '';
@@ -1470,16 +1559,16 @@ export default function UserDashboard({
               <section className="fg-ops-strip">
                 <div className="fg-ops-cell">
                   <span className="fg-ops-cell-label">Total Billed</span>
-                  <span className="fg-ops-cell-val">{fmtInr(billingSummary?.totals?.billedInr)}</span>
+                  <span className="fg-ops-cell-val">{fmtInr(billingSummary?.totalBilledInr ?? billingSummary?.totals?.billedInr)}</span>
                 </div>
                 <div className="fg-ops-cell">
                   <span className="fg-ops-cell-label">Paid</span>
-                  <span className="fg-ops-cell-val">{fmtInr(billingSummary?.totals?.paidInr)}</span>
+                  <span className="fg-ops-cell-val">{fmtInr(billingSummary?.totalPaidInr ?? billingSummary?.totals?.paidInr)}</span>
                 </div>
                 <div className="fg-ops-cell">
                   <span className="fg-ops-cell-label">Balance Due</span>
-                  <span className={`fg-ops-cell-val ${(billingSummary?.totals?.balanceDueInr || 0) > 0 ? 'is-accent' : ''}`}>
-                    {fmtInr(billingSummary?.totals?.balanceDueInr)}
+                  <span className={`fg-ops-cell-val ${(billingSummary?.balanceDueInr ?? billingSummary?.totals?.balanceDueInr ?? 0) > 0 ? 'is-accent' : ''}`}>
+                    {fmtInr(billingSummary?.balanceDueInr ?? billingSummary?.totals?.balanceDueInr)}
                   </span>
                 </div>
                 <div className="fg-ops-cell">
@@ -1527,7 +1616,7 @@ export default function UserDashboard({
                       <thead><tr><th>Invoice</th><th>Status</th><th className="is-r">School</th><th className="is-r">RTO (0%)</th><th className="is-r">Due</th><th className="is-r">Action</th></tr></thead>
                       <tbody>
                         {invoices.length === 0 ? (
-                          <tr><td colSpan={6} className="fg-ops-empty-row">No invoices generated yet.</td></tr>
+                          <tr><td colSpan={6} className="fg-ops-empty-row"><EmptyState title="No invoices generated yet." hint="Course, extra lesson, and RTO fee invoices will appear here once issued." /></td></tr>
                         ) : (
                           invoices.map((inv) => (
                             <tr key={inv.id}>
@@ -1608,7 +1697,7 @@ export default function UserDashboard({
                     <thead><tr><th>Time</th><th>Channel</th><th>Message</th><th className="is-r">Action</th></tr></thead>
                     <tbody>
                       {inbox.length === 0 ? (
-                        <tr><td colSpan={4} className="fg-ops-empty-row">Your inbox is empty.</td></tr>
+                        <tr><td colSpan={4} className="fg-ops-empty-row"><EmptyState title="Your inbox is empty." hint="Lesson confirmations, reminders, and RTO alerts will show up here automatically." /></td></tr>
                       ) : (
                         inbox.map((n) => (
                           <tr key={n.id} style={!n.read_at ? { background: '#fff7ed' } : undefined}>
@@ -1737,6 +1826,18 @@ export default function UserDashboard({
           )}
         </main>
       </div>
+      {!isChild && courseCheckout && (
+        <CourseCheckoutModal
+          open={Boolean(courseCheckout)}
+          learnerId={activeLearnerId || authUser.id}
+          learnerName={activeLearnerName}
+          courseTitle={courseCheckout.courseTitle}
+          invoice={courseCheckout.invoice}
+          hold={courseCheckout.hold}
+          onClose={handleCloseCourseCheckout}
+          onPaid={handleCourseCheckoutPaid}
+        />
+      )}
     </div>
   );
 }

@@ -115,6 +115,22 @@ function registerBillingRoutes(router, { billingService, auth }) {
     }
   );
 
+  // --- Self-Serve Course Checkout Invoice (SELF for own / PARENT for linked child; HARD 403 for CHILD) ---
+  registerPair(
+    'post',
+    '/billing/learners/:learnerId/checkout',
+    ...baseGuards,
+    requireLearnerBillingAccess({ paramName: 'learnerId' }),
+    async (req, res) => {
+      const result = await billingService.createLearnerCheckoutInvoice(
+        req.params.learnerId,
+        req.body || {},
+        req.user
+      );
+      res.json(result.alreadyExisted ? 200 : 201, result);
+    }
+  );
+
   registerPair(
     'get',
     '/billing/learners/:learnerId/invoices',

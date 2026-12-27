@@ -42,7 +42,25 @@ export const enrollBodySchema = z.object({
   pickupAddress: z.string().max(300).nullable().optional(),
   preferFemaleInstructor: z.boolean().default(false),
   excludeWeekdays: z.array(z.number().int().min(0).max(6)).default([]),
+  paymentInvoiceId: uuidSchema.optional(),
+  holdId: uuidSchema.optional(),
   notes: z.string().max(500).optional(),
+});
+
+export const createHoldBodySchema = z.object({
+  learnerId: z.string().min(2).max(100),
+  courseType: z.enum(['TWO_WHEELER', 'CAR_LEARNER', 'CAR_PLUS_LICENCE', 'REFRESHER']),
+  vehicleType: z.enum(['CAR', 'SCOOTER']).optional(),
+  instructorId: z.string().min(2).max(64),
+  vehicleId: z.string().min(2).max(64),
+  startDate: dateSchema,
+  startTime: timeSchema,
+  days: z.coerce.number().int().min(1).max(60).optional(),
+  excludeWeekdays: z.array(z.number().int().min(0).max(6)).default([]),
+});
+
+export const holdIdParamSchema = z.object({
+  id: uuidSchema,
 });
 
 export const extraAvailableQuerySchema = z.object({

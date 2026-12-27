@@ -20,12 +20,27 @@ export const getMeta = asyncHandler(async (_req, res) => {
 });
 
 export const getAvailability = asyncHandler(async (req, res) => {
-  const data = await service.findConstantAvailability(req.query);
+  const data = await service.findConstantAvailability(req.query, req.user);
+  res.json({ success: true, data });
+});
+
+export const createHold = asyncHandler(async (req, res) => {
+  const data = await service.createSlotHold(req.body, req.user);
+  res.status(data.reused ? 200 : 201).json({ success: true, data });
+});
+
+export const listMyHolds = asyncHandler(async (req, res) => {
+  const data = await service.getMySlotHolds(req.user, req.query.learnerId || null);
+  res.json({ success: true, data });
+});
+
+export const releaseHold = asyncHandler(async (req, res) => {
+  const data = await service.releaseHold(req.params.id, req.user);
   res.json({ success: true, data });
 });
 
 export const enroll = asyncHandler(async (req, res) => {
-  const data = await service.enrollLearner(req.body, req.user);
+  const data = await service.enrollLearner(req.body, req.user, req.headers.authorization);
   res.status(201).json({ success: true, data });
 });
 

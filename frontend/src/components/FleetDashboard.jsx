@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Fuel,
   LogOut,
+  Menu,
   Plus,
   RefreshCw,
   Search,
@@ -81,8 +82,14 @@ function daysUntil(dateStr) {
   return Math.round((target - now) / 86400000);
 }
 
-function DateCell({ value }) {
-  if (!value) return <span style={{ color: '#9ca3af' }}>—</span>;
+function DateCell({ value, requiredDoc = false }) {
+  if (!value) {
+    return requiredDoc ? (
+      <span className="fg-ops-missing">Missing</span>
+    ) : (
+      <span style={{ color: '#9ca3af' }}>—</span>
+    );
+  }
   const days = daysUntil(value);
   const cls =
     days !== null && days < 0
@@ -110,6 +117,7 @@ export default function FleetDashboard({
   const currentTab = FLEET_TABS.find((t) => t.id === tab);
 
   const [loading, setLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [banner, setBanner] = useState(null);
 
   const [vehicles, setVehicles] = useState([]);
@@ -547,11 +555,20 @@ export default function FleetDashboard({
   return (
     <div className="fg-ops">
       {/* Sidebar */}
-      <aside className="fg-ops-sb">
+      <aside className={`fg-ops-sb ${menuOpen ? 'is-open' : ''}`}>
         <div className="fg-ops-brand">
           <span className="fg-ops-mark">FG</span>
           <span className="fg-ops-wordmark">FIRSTGEAR</span>
           <span className="fg-ops-env">Fleet</span>
+          <button
+            type="button"
+            className="fg-ops-menu-btn"
+            aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
 
         <nav className="fg-ops-nav" aria-label="Vehicle manager navigation">
@@ -564,7 +581,10 @@ export default function FleetDashboard({
                 key={t.id}
                 type="button"
                 className={`fg-ops-nav-btn ${tab === t.id ? 'is-active' : ''}`}
-                onClick={() => onSelectTab(t.id)}
+                onClick={() => {
+                  onSelectTab(t.id);
+                  setMenuOpen(false);
+                }}
               >
                 <Icon size={15} />
                 <span>{t.label}</span>
@@ -840,8 +860,8 @@ export default function FleetDashboard({
                                 {v.status}
                               </span>
                             </td>
-                            <td><DateCell value={v.insurance_expiry_date} /></td>
-                            <td><DateCell value={v.puc_expiry_date} /></td>
+                            <td><DateCell value={v.insurance_expiry_date} requiredDoc /></td>
+                            <td><DateCell value={v.puc_expiry_date} requiredDoc /></td>
                             <td><DateCell value={v.next_service_due_date} /></td>
                             <td className="is-r">{Number(v.odometer_km || 0).toLocaleString()} km</td>
                             <td className="is-r">
@@ -992,7 +1012,7 @@ export default function FleetDashboard({
                         <tbody>
                           {selectedDocs.length === 0 ? (
                             <tr>
-                              <td colSpan={5} className="fg-ops-empty-row">No RC / Insurance / PUC documents uploaded yet.</td>
+                              <td colSpan={5} className="fg-ops-empty-row"><div className="fg-ops-empty"><div className="fg-ops-empty-title">No vehicle documents uploaded yet.</div><div className="fg-ops-empty-hint">Upload RC, Insurance, or PUC below to store them on Cloudinary.</div></div></td>
                             </tr>
                           ) : (
                             selectedDocs.map((doc) => {
@@ -1082,7 +1102,7 @@ export default function FleetDashboard({
                       <tbody>
                         {(selectedDetail.logs || []).length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="fg-ops-empty-row">No logs recorded for this vehicle yet.</td>
+                            <td colSpan={6} className="fg-ops-empty-row"><div className="fg-ops-empty"><div className="fg-ops-empty-title">No logs recorded for this vehicle yet.</div><div className="fg-ops-empty-hint">Add fuel, service, repair, or fine entries from the Fuel &amp; Service tab.</div></div></td>
                           </tr>
                         ) : (
                           selectedDetail.logs.map((l) => (
@@ -1448,7 +1468,7 @@ export default function FleetDashboard({
                     </thead>
                     <tbody>
                       {outbox.length === 0 ? (
-                        <tr><td colSpan={3} className="fg-ops-empty-row">No dispatch events yet.</td></tr>
+                        <tr><td colSpan={3} className="fg-ops-empty-row"><div className="fg-ops-empty"><div className="fg-ops-empty-title">No dispatch events yet.</div><div className="fg-ops-empty-hint">Reported vehicle breakdowns and slot swaps will appear here automatically.</div></div></td></tr>
                       ) : (
                         outbox.slice(0, 15).map((ev) => (
                           <tr key={ev.id}>

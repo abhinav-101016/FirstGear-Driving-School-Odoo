@@ -30,6 +30,27 @@ router.post(
   ctrl.enroll
 );
 
+// BookMyShow-style temporary slot holds (reserve instructor+vehicle while checking out)
+router.post(
+  '/holds',
+  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.LEARNER_SELF, ROLES.PARENT),
+  validate(v.createHoldBodySchema),
+  ctrl.createHold
+);
+
+router.get(
+  '/holds/mine',
+  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.LEARNER_SELF, ROLES.PARENT),
+  ctrl.listMyHolds
+);
+
+router.delete(
+  '/holds/:id',
+  authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.LEARNER_SELF, ROLES.PARENT),
+  validate(v.holdIdParamSchema, 'params'),
+  ctrl.releaseHold
+);
+
 router.get(
   '/extra/available',
   authorizeRoles(ROLES.ADMIN, ROLES.OFFICE_STAFF, ROLES.LEARNER_SELF, ROLES.PARENT),

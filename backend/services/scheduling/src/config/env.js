@@ -22,4 +22,6 @@ export const env = {
     process.env.ALLOW_DEV_AUTH !== 'false',
   schoolTimezone: process.env.SCHOOL_TIMEZONE || 'Asia/Kolkata',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  billingServiceUrl: (process.env.BILLING_SERVICE_URL || 'http://localhost:3004').replace(/\/$/, ''),
+  slotHoldTtlSeconds: Math.max(60, Number(process.env.SLOT_HOLD_TTL_SECONDS || 600)),
 };

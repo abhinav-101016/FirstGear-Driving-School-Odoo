@@ -350,6 +350,14 @@ export const checkAvailability = (params = {}) => {
 };
 export const enrollCourse = (payload) =>
   apiRequest('/api/scheduling/enroll', { method: 'POST', body: payload });
+export const createSlotHold = (payload) =>
+  apiRequest('/api/scheduling/holds', { method: 'POST', body: payload });
+export const listMySlotHolds = (learnerId) => {
+  const qs = learnerId ? `?learnerId=${encodeURIComponent(learnerId)}` : '';
+  return apiRequest(`/api/scheduling/holds/mine${qs}`);
+};
+export const releaseSlotHold = (holdId) =>
+  apiRequest(`/api/scheduling/holds/${encodeURIComponent(holdId)}`, { method: 'DELETE' });
 export const checkExtraAvailable = (params = {}) => {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString();
   return apiRequest(`/api/scheduling/extra/available${qs ? `?${qs}` : ''}`);
@@ -421,6 +429,11 @@ export const createExtraLessonInvoice = (payload) =>
   apiRequest('/api/v1/billing/invoices/extra-lesson', { method: 'POST', body: payload });
 export const createRtoServiceInvoice = (payload) =>
   apiRequest('/api/v1/billing/invoices/rto-service', { method: 'POST', body: payload });
+export const createLearnerCheckout = (learnerId, payload) =>
+  apiRequest(`/api/v1/billing/learners/${encodeURIComponent(learnerId)}/checkout`, {
+    method: 'POST',
+    body: payload,
+  });
 export const getLearnerInvoices = (learnerId) =>
   apiRequest(`/api/v1/billing/learners/${encodeURIComponent(learnerId)}/invoices`);
 export const getLearnerBillingSummary = (learnerId) =>

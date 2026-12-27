@@ -393,7 +393,7 @@ export default function CourseBuilderPanel({ onBanner, onNotify }) {
                   background: '#fff',
                 }}
               >
-                <div style={{ display: 'grid', gridTemplateColumns: '68px 1.6fr 130px 92px 1.2fr 36px', gap: 8, alignItems: 'center' }}>
+                <div className="fg-cb-day-row">
                   <span className="fg-ops-tag" style={{ justifyContent: 'center' }}>
                     Day {idx + 1}
                   </span>
@@ -659,7 +659,7 @@ export default function CourseBuilderPanel({ onBanner, onNotify }) {
             <div>No courses designed yet. Click <strong>Design New Course</strong> to create your 20–30 day syllabus!</div>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))', gap: 14 }}>
             {plans.map((p) => (
               <div
                 key={p.id}
