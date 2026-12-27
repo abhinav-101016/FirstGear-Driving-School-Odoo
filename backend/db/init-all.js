@@ -20,6 +20,8 @@ const MIGRATIONS = [
   { schema: 'onboarding', file: path.join(servicesRoot, 'onboarding', 'src', 'db', 'migrations', '001_init_onboarding_schema.sql') },
   { schema: 'scheduling', file: path.join(servicesRoot, 'scheduling', 'src', 'db', 'migrations', '001_init_scheduling.sql') },
   { schema: 'scheduling', file: path.join(servicesRoot, 'scheduling', 'src', 'db', 'migrations', '002_course_curriculum.sql') },
+  { schema: 'scheduling', file: path.join(servicesRoot, 'scheduling', 'src', 'db', 'migrations', '003_payment_gate.sql') },
+  { schema: 'scheduling', file: path.join(servicesRoot, 'scheduling', 'src', 'db', 'migrations', '004_slot_holds.sql') },
   { schema: 'billing', file: path.join(servicesRoot, 'billing', 'migrations', '001_billing.sql') },
   { schema: 'fleet', file: path.join(servicesRoot, 'fleet-rto', 'src', 'db', 'migrations', '001_init_fleet.sql') },
   { schema: 'fleet', file: path.join(servicesRoot, 'fleet-rto', 'src', 'db', 'migrations', '002_reviews.sql') },

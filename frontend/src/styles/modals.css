@@ -453,6 +453,19 @@
 }
 
 @media (max-width: 560px) {
+  .fg-modal-backdrop,
+  .fg-modal-overlay {
+    padding: 12px;
+  }
+
+  .fg-modal,
+  .fg-modal-card {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+
   .fg-kv-grid {
     grid-template-columns: 1fr;
   }

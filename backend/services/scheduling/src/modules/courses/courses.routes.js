@@ -5,6 +5,7 @@ import { pool, withTransaction } from '../../config/db.js';
 import { authenticate, authorizeRoles, canAccessLearner } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { AppError } from '../../utils/AppError.js';
+import { verifyPaidInvoice } from '../../utils/billingClient.js';
 
 const router = Router();
 router.use(authenticate);
@@ -120,6 +121,7 @@ const enrollInCourseSchema = z.object({
   learnerId: z.string().trim().min(2).max(100),
   learnerName: z.string().trim().min(2).max(150),
   instructorId: z.string().trim().max(100).optional(),
+  paymentInvoiceId: z.string().uuid('Invalid payment invoice ID').optional(),
 });
 
 const dayActionSchema = z.object({
@@ -477,15 +479,38 @@ router.post(
         return { enrollment: existing[0], alreadyEnrolled: true };
       }
 
+      const isSelfOrParent =
+        req.user.role === ROLES.PARENT || req.user.role === ROLES.LEARNER_SELF;
+      let paymentInvoiceId = req.body.paymentInvoiceId || null;
+      let paymentStatus = 'WAIVED';
+
+      if (isSelfOrParent || paymentInvoiceId) {
+        const verified = await verifyPaidInvoice({
+          invoiceId: paymentInvoiceId,
+          learnerId: req.body.learnerId,
+          courseType: plan.course_type,
+          authorization: req.headers.authorization,
+        });
+        paymentInvoiceId = verified.id;
+        paymentStatus = 'PAID';
+      }
+
       const { rows: enrRows } = await client.query(
         `
         INSERT INTO scheduling.course_enrollments (
-          course_plan_id, learner_id, learner_name, instructor_id, status
+          course_plan_id, learner_id, learner_name, instructor_id, status, payment_invoice_id, payment_status
         )
-        VALUES ($1,$2,$3,$4,'ACTIVE')
+        VALUES ($1,$2,$3,$4,'ACTIVE',$5,$6)
         RETURNING *
         `,
-        [plan.id, req.body.learnerId, req.body.learnerName, req.body.instructorId || plan.instructor_id]
+        [
+          plan.id,
+          req.body.learnerId,
+          req.body.learnerName,
+          req.body.instructorId || plan.instructor_id,
+          paymentInvoiceId,
+          paymentStatus,
+        ]
       );
       const enrollment = enrRows[0];
 

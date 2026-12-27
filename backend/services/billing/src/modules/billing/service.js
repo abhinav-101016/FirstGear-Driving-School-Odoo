@@ -118,14 +118,6 @@ class BillingService {
       },
       { name: 'billing:onExtraLessonBooked' }
     );
-    this.eventBus.subscribe(
-      EVENT_TYPES.SCHEDULING_SLOT_BOOKED,
-      async (event) => {
-        if (event?.payload?.slotType !== 'EXTRA') return;
-        await this.handleExtraLessonBooked(event);
-      },
-      { name: 'billing:onSchedulingSlotBooked' }
-    );
   }
 
   async seedDefaultPackages() {
@@ -302,6 +294,57 @@ class BillingService {
     );
 
     return presentInvoice(created, { schoolProfile: this.config.schoolProfile, payments: [] });
+  }
+
+  async createLearnerCheckoutInvoice(learnerId, input, actor) {
+    const cleanLearnerId = validateUuid(learnerId, 'learnerId');
+    const rawCode = input.packageCode || input.courseType || '';
+    const normalizedCode =
+      String(rawCode).trim().toUpperCase() === 'CAR_PLUS_LICENCE' ? 'CAR_LICENCE' : rawCode;
+
+    let pkg = null;
+    if (input.packageId) {
+      pkg = await this.repo.findPackageById(validateUuid(input.packageId, 'packageId'));
+    } else if (normalizedCode) {
+      pkg = await this.repo.findPackageByCode(validatePackageCode(normalizedCode));
+    }
+    if (!pkg || !pkg.isActive) {
+      throw new NotFoundError('Active course package not found', 'PACKAGE_NOT_FOUND');
+    }
+
+    // Reuse an existing unpaid/open invoice for the same learner + package to prevent duplicate spam
+    const existingInvoices = await this.repo.listInvoices({ learnerId: cleanLearnerId });
+    const reusable = existingInvoices.find(
+      (inv) =>
+        inv.packageId === pkg.id &&
+        (inv.status === INVOICE_STATUSES.ISSUED || inv.status === INVOICE_STATUSES.PARTIALLY_PAID) &&
+        inv.balanceDuePaise > 0
+    );
+    if (reusable) {
+      return {
+        invoice: presentInvoice(reusable, { schoolProfile: this.config.schoolProfile }),
+        package: presentPackage(pkg),
+        alreadyExisted: true,
+      };
+    }
+
+    const invoice = await this.createCourseInvoice(
+      {
+        learnerId: cleanLearnerId,
+        payerUserId: actor?.userId || null,
+        packageId: pkg.id,
+        quantity: input.quantity || 1,
+        includeRtoFee: input.includeRtoFee,
+        billing: input.billing || {},
+      },
+      actor
+    );
+
+    return {
+      invoice,
+      package: presentPackage(pkg),
+      alreadyExisted: false,
+    };
   }
 
   async createCourseInvoice(input, actor) {

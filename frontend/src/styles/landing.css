@@ -815,4 +815,10 @@
   .fg-journey-grid { grid-template-columns: 1fr; }
   .fg-lp-footer-grid { grid-template-columns: 1fr; }
   .fg-cta-banner { padding: 34px 24px; }
+  .fg-nav-login { display: none; }
+  .fg-nav-cta { height: 36px; padding: 0 14px; font-size: 0.84rem; }
+}
+
+@media (max-width: 380px) {
+  .fg-nav-cta { display: none; }
 }

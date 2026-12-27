@@ -10,6 +10,14 @@ function mapPostgresError(err) {
   // 23505 = unique_violation (partial UNIQUE indexes)
   if (err.code === '23505') {
     const constraint = err.constraint || '';
+    if (constraint.includes('payment_invoice')) {
+      return new AppError(
+        'This payment invoice has already been used to unlock another enrollment.',
+        409,
+        'INVOICE_ALREADY_USED',
+        { constraint, detail: err.detail }
+      );
+    }
     if (constraint.includes('instructor')) {
       return new AppError(
         'Double-booking conflict: this instructor is already booked at the selected date and time.',

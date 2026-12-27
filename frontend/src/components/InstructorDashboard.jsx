@@ -6,14 +6,17 @@ import {
   CheckCircle2,
   ClipboardCheck,
   LogOut,
+  Menu,
   RefreshCw,
   Search,
   UserCog,
   Wallet,
   Wrench,
+  X,
 } from 'lucide-react';
 import PasswordInput from './PasswordInput.jsx';
 import CourseBuilderPanel from './CourseBuilderPanel.jsx';
+import EmptyState from './EmptyState.jsx';
 import {
   changePassword,
   completeSlot,
@@ -95,6 +98,7 @@ export default function InstructorDashboard({
   const currentTab = INSTRUCTOR_TABS.find((t) => t.id === tab);
 
   const [loading, setLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [banner, setBanner] = useState(null);
 
   // Schedule
@@ -396,11 +400,20 @@ export default function InstructorDashboard({
   return (
     <div className="fg-ops">
       {/* Sidebar */}
-      <aside className="fg-ops-sb">
+      <aside className={`fg-ops-sb ${menuOpen ? 'is-open' : ''}`}>
         <div className="fg-ops-brand">
           <span className="fg-ops-mark">FG</span>
           <span className="fg-ops-wordmark">FIRSTGEAR</span>
           <span className="fg-ops-env">Inst.</span>
+          <button
+            type="button"
+            className="fg-ops-menu-btn"
+            aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
         </div>
 
         <nav className="fg-ops-nav" aria-label="Instructor navigation">
@@ -414,7 +427,10 @@ export default function InstructorDashboard({
                 key={t.id}
                 type="button"
                 className={`fg-ops-nav-btn ${tab === t.id ? 'is-active' : ''}`}
-                onClick={() => onSelectTab(t.id)}
+                onClick={() => {
+                  onSelectTab(t.id);
+                  setMenuOpen(false);
+                }}
               >
                 <Icon size={15} />
                 <span>{t.label}</span>
@@ -473,21 +489,24 @@ export default function InstructorDashboard({
 
         <main className="fg-ops-body">
           {(authUser.mustChangePassword || !authUser.profileComplete) && tab !== 'profile' && (
-            <div className="fg-ops-alert">
-              <AlertTriangle size={14} />
-              <span>
-                {authUser.mustChangePassword
-                  ? 'First login: please change your temporary password to unlock payouts.'
-                  : 'Complete your instructor profile (licence, shift & specialization).'}{' '}
-                <button
-                  type="button"
-                  className="fg-ops-btn is-sm"
-                  style={{ marginLeft: 8 }}
-                  onClick={() => onSelectTab('profile')}
-                >
-                  Open Profile &amp; Password
-                </button>
-              </span>
+            <div className="fg-ops-alert is-profile">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <AlertTriangle size={18} color="#ea580c" />
+                <span>
+                  <strong>
+                    {authUser.mustChangePassword
+                      ? 'First login: change your temporary password to unlock payouts.'
+                      : 'Complete your instructor profile (licence, shift & specialization).'}
+                  </strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                className="fg-ops-btn is-primary is-sm"
+                onClick={() => onSelectTab('profile')}
+              >
+                Open Profile &amp; Password
+              </button>
             </div>
           )}
 
@@ -883,7 +902,7 @@ export default function InstructorDashboard({
                       </thead>
                       <tbody>
                         {payouts.length === 0 ? (
-                          <tr><td colSpan={7} className="fg-ops-empty-row">No payouts generated yet.</td></tr>
+                          <tr><td colSpan={7} className="fg-ops-empty-row"><EmptyState title="No payouts generated yet." hint="Completed teaching hours are tallied by Admin at the end of each cycle." /></td></tr>
                         ) : (
                           payouts.map((p) => (
                             <tr key={p.id}>
